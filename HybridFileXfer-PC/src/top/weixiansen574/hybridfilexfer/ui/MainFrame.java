@@ -695,7 +695,7 @@ public class MainFrame extends JFrame {
         qrUrlLabel.setText(currentQrUrl);
         try {
             qrImageLabel.setIcon(new ImageIcon(QrCodeGenerator.renderQrImage(
-                    currentQrUrl, 128, new Color(30, 27, 46), Color.WHITE)));
+                    currentQrUrl, 160, new Color(30, 27, 46), Color.WHITE)));
         } catch (Exception ignored) {
         }
     }

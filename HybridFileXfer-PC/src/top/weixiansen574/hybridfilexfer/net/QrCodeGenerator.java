@@ -39,7 +39,7 @@ public class QrCodeGenerator {
     public static BufferedImage renderQrImage(String text, int pixelSize, Color darkColor, Color lightColor) {
         boolean[][] matrix = encode(text);
         int modules = matrix.length;
-        int quiet = 3;
+        int quiet = 4;
         int totalModules = modules + quiet * 2;
         int scale = Math.max(2, pixelSize / totalModules);
         int imgSize = totalModules * scale;
@@ -282,23 +282,24 @@ public class QrCodeGenerator {
         }
         int bits = ((data << 10) | rem) ^ 0x5412;
 
+        // modules[y][x] (row y, col x)
         for (int i = 0; i <= 5; i++) {
-            modules[8][i] = ((bits >>> i) & 1) != 0;
+            modules[i][8] = ((bits >>> i) & 1) != 0;
         }
-        modules[8][7] = ((bits >>> 6) & 1) != 0;
+        modules[7][8] = ((bits >>> 6) & 1) != 0;
         modules[8][8] = ((bits >>> 7) & 1) != 0;
-        modules[7][8] = ((bits >>> 8) & 1) != 0;
+        modules[8][7] = ((bits >>> 8) & 1) != 0;
         for (int i = 9; i < 15; i++) {
-            modules[14 - i][8] = ((bits >>> i) & 1) != 0;
+            modules[8][14 - i] = ((bits >>> i) & 1) != 0;
         }
 
         for (int i = 0; i < 8; i++) {
-            modules[size - 1 - i][8] = ((bits >>> i) & 1) != 0;
+            modules[8][size - 1 - i] = ((bits >>> i) & 1) != 0;
         }
         for (int i = 8; i < 15; i++) {
-            modules[8][size - 15 + i] = ((bits >>> i) & 1) != 0;
+            modules[size - 15 + i][8] = ((bits >>> i) & 1) != 0;
         }
-        modules[8][size - 8] = true;
+        modules[size - 8][8] = true;
     }
 
     private static int getPenaltyScore(int size, boolean[][] modules) {

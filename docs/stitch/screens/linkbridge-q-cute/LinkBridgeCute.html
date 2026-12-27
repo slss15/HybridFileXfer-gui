@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LinkBridge 传输小助手 — Q版卡通工作台</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'cream': '#FFF9EE',
+            'cream-card': '#FFFFFF',
+            'cream-soft': '#FFF2DC',
+            'ink': '#1E1B2E',
+            'ink-muted': '#554F6E',
+            'sky-pastel': '#D6F0FF',
+            'sky-strong': '#38BDF8',
+            'berry-pastel': '#FFE2EC',
+            'berry-strong': '#FB7185',
+            'butter-pastel': '#FEF3C7',
+            'butter-strong': '#F59E0B',
+            'mint-pastel': '#DCFCE7',
+            'mint-strong': '#22C55E',
+            'lavender-pastel': '#EDE9FE',
+            'lavender-strong': '#8B5CF6',
+            'night-bg': '#1F1B2E',
+            'night-card': '#2B2640',
+            'night-soft': '#36304F',
+            'night-ink': '#FFF8EE',
+            'night-muted': '#C7BFE0',
+          },
+          fontFamily: {
+            'display': ['"Fredoka"', 'sans-serif'],
+            'body': ['"Nunito"', 'sans-serif'],
+            'mono': ['"Sono"', 'monospace'],
+          },
+          boxShadow: {
+            'toon': '4px 4px 0px #1E1B2E',
+            'toon-sm': '2px 2px 0px #1E1B2E',
+            'toon-dark': '4px 4px 0px #0D0B14',
+            'toon-dark-sm': '2px 2px 0px #0D0B14',
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Sono:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-cream dark:bg-night-bg text-ink dark:text-night-ink font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+    <!-- Top Cartoon Header Bar -->
+    <header class="border-b-2 border-ink dark:border-night-ink bg-cream-card dark:bg-night-card px-6 py-3 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl border-2 border-ink dark:border-night-ink shadow-toon-sm dark:shadow-toon-dark-sm overflow-hidden bg-sky-pastel shrink-0">
+            <img src="../../images/linkbridge_mascot_q.jpg" alt="LinkBridge Q版小助手" class="w-full h-full object-cover">
+          </div>
+          <div class="flex flex-col">
+            <div class="flex items-center gap-2">
+              <h1 class="font-display text-2xl font-bold text-ink dark:text-night-ink leading-none">LinkBridge 传输小助手</h1>
+              <span class="px-2.5 py-0.5 rounded-full border-2 border-ink bg-butter-pastel text-ink font-mono text-xs font-bold">Q版桌面端</span>
+            </div>
+            <span class="font-mono text-xs text-ink-muted dark:text-night-muted mt-0.5">USB ADB · 多网卡局域网 · 5740 端口高速通道</span>
+          </div>
+        </div>
+
+        <!-- Live Link Status Pill -->
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border-2 border-ink bg-mint-pastel text-ink shadow-toon-sm">
+          <span class="w-2.5 h-2.5 rounded-full bg-mint-strong border border-ink"></span>
+          <span id="global-status-text" class="font-body text-sm font-extrabold tabular-nums">已连上啦 · 2 条通道飞奔中</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <!-- Persistence Badge -->
+        <div class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 border-ink dark:border-night-ink bg-cream-soft dark:bg-night-soft text-ink dark:text-night-ink font-mono text-xs font-bold">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">bookmark_added</span>
+          <span>配置已记住 · 1280×1024</span>
+        </div>
+
+        <!-- Light/Dark Mode Toggle -->
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border-2 border-ink dark:border-night-ink bg-lavender-pastel text-ink font-body text-sm font-extrabold shadow-toon-sm active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-transform"
+        >
+          <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+          <span id="theme-label">夜间模式</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Asymmetric Two-Column Cartoon Workstation -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-[380px_1fr]">
+      <!-- Left Control Rail -->
+      <aside class="min-h-screen border-r-2 border-ink dark:border-night-ink bg-cream-soft dark:bg-night-soft p-6 flex flex-col gap-6">
+        <!-- 1. Dual-Mode Switch & Connect/Disconnect -->
+        <section class="p-4 rounded-2xl border-2 border-ink dark:border-night-ink bg-cream-card dark:bg-night-card shadow-toon dark:shadow-toon-dark flex flex-col gap-4">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display text-lg font-bold text-ink dark:text-night-ink">连接模式</h2>
+            <span class="px-2 py-0.5 rounded-full border-2 border-ink bg-sky-pastel text-ink font-mono text-xs font-bold">PORT 5740</span>
+          </div>
+
+          <!-- Segmented Pill Tabs -->
+          <div role="tablist" aria-label="连接模式" class="grid grid-cols-2 p-1 rounded-full border-2 border-ink dark:border-night-ink bg-cream-soft dark:bg-night-soft gap-1">
+            <button
+              role="tab"
+              id="tab-adb"
+              aria-selected="true"
+              aria-controls="panel-adb"
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 py-2 rounded-full bg-sky-strong border-2 border-ink text-ink font-body text-sm font-extrabold shadow-toon-sm"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">usb</span>
+              <span>ADB (USB)</span>
+            </button>
+            <button
+              role="tab"
+              id="tab-lan"
+              aria-selected="false"
+              aria-controls="panel-lan"
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-ink-muted dark:text-night-muted font-body text-sm font-extrabold hover:text-ink dark:hover:text-night-ink"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">wifi</span>
+              <span>局域网直连</span>
+            </button>
+          </div>
+
+          <!-- Panel 1: ADB (USB) -->
+          <div role="tabpanel" id="panel-adb" aria-labelledby="tab-adb" class="flex flex-col gap-4">
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <span class="font-body text-xs font-extrabold text-ink-muted dark:text-night-muted">在线 ADB 设备 (2)</span>
+                <button
+                  id="refresh-adb-btn"
+                  type="button"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border-2 border-ink bg-butter-pastel text-ink font-body text-xs font-extrabold shadow-toon-sm active:translate-x-[1px] active:translate-y-[1px]"
+                >
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">refresh</span>
+                  <span>刷新设备</span>
+                </button>
+              </div>
+
+              <div class="flex flex-col gap-2">
+                <div role="button" tabindex="0" class="p-2.5 rounded-xl border-2 border-ink bg-sky-pastel text-ink shadow-toon-sm flex items-center justify-between gap-2 cursor-pointer">
+                  <div class="flex flex-col min-w-0">
+                    <span class="font-body text-sm font-extrabold">OnePlus 12 · PJD110</span>
+                    <span class="font-mono text-xs text-ink-muted">8f3a91c2 · USB 3.2 · 已授权</span>
+                  </div>
+                  <span class="material-symbols-outlined text-[20px] text-ink shrink-0" aria-hidden="true">check_circle</span>
+                </div>
+
+                <div role="button" tabindex="0" class="p-2.5 rounded-xl border-2 border-ink dark:border-night-ink bg-cream dark:bg-night-soft text-ink dark:text-night-ink flex items-center justify-between gap-2 cursor-pointer">
+                  <div class="flex flex-col min-w-0">
+                    <span class="font-body text-sm font-bold">Xiaomi 14 Pro · 23116PN5BC</span>
+                    <span class="font-mono text-xs text-ink-muted dark:text-night-muted">4d19e801 · USB 2.0 · 待机</span>
+                  </div>
+                  <span class="material-symbols-outlined text-[20px] text-ink-muted dark:text-night-muted shrink-0" aria-hidden="true">radio_button_unchecked</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. ADB Automation -->
+            <div class="flex flex-col gap-2.5 pt-3 border-t-2 border-dashed border-ink/30 dark:border-night-ink/30">
+              <span class="font-body text-xs font-extrabold text-ink-muted dark:text-night-muted">ADB 自动化小开关</span>
+
+              <div class="p-3 rounded-xl border-2 border-ink dark:border-night-ink bg-cream dark:bg-night-soft flex flex-col gap-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex flex-col">
+                    <span class="font-body text-sm font-extrabold text-ink dark:text-night-ink">未安装时自动安装 APK</span>
+                    <span class="font-body text-xs text-ink-muted dark:text-night-muted">自动检测安装并尝试授予存储权限</span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked="true"
+                    aria-label="未安装时自动安装 APK"
+                    class="adb-toggle relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-ink bg-mint-strong p-0.5 transition-colors"
+                  >
+                    <span class="pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full border-2 border-ink bg-cream-card transition-transform"></span>
+                  </button>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value="D:\Tools\LinkBridge\app-release-v2.4.apk"
+                    aria-label="APK 文件路径"
+                    class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border-2 border-ink bg-cream-card text-ink font-mono text-xs focus-visible:ring-2 focus-visible:ring-sky-strong focus:outline-none"
+                  >
+                  <button type="button" class="px-3 py-1.5 rounded-lg border-2 border-ink bg-butter-pastel text-ink font-body text-xs font-extrabold shadow-toon-sm shrink-0">选择</button>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-xl border-2 border-ink dark:border-night-ink bg-cream dark:bg-night-soft flex items-start justify-between gap-2">
+                <div class="flex flex-col">
+                  <span class="font-body text-sm font-extrabold text-ink dark:text-night-ink">自动唤起 App 并开启服务</span>
+                  <span class="font-body text-xs text-ink-muted dark:text-night-muted">转发 5740 端口并在启动期自动重试</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked="true"
+                  aria-label="自动唤起 App 并开启服务"
+                  class="adb-toggle relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-ink bg-mint-strong p-0.5 transition-colors"
+                >
+                  <span class="pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full border-2 border-ink bg-cream-card transition-transform"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 2: LAN Direct (IP) -->
+          <div role="tabpanel" id="panel-lan" aria-labelledby="tab-lan" hidden class="flex flex-col gap-4">
+            <div class="flex flex-col gap-1.5">
+              <label for="lan-ip-input" class="font-body text-xs font-extrabold text-ink-muted dark:text-night-muted">目标手机 IP (支持手动输入)</label>
+              <div class="flex items-center gap-1.5">
+                <input
+                  id="lan-ip-input"
+                  type="text"
+                  value="192.168.31.148"
+                  placeholder="192.168.x.x"
+                  class="flex-1 min-w-0 px-3 py-2 rounded-xl border-2 border-ink bg-cream-card text-ink font-mono text-sm font-bold focus-visible:ring-2 focus-visible:ring-sky-strong focus:outline-none"
+                >
+                <button
+                  id="scan-lan-btn"
+                  type="button"
+                  class="inline-flex items-center gap-1 px-3 py-2 rounded-xl border-2 border-ink bg-butter-pastel text-ink font-body text-xs font-extrabold shadow-toon-sm shrink-0"
+                >
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">radar</span>
+                  <span>扫描局域网</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <span class="font-body text-xs font-extrabold text-ink-muted dark:text-night-muted">局域网等待连接的手机端 (点选填入)</span>
+              <div role="button" tabindex="0" data-ip="192.168.31.148" class="lan-device-item p-2.5 rounded-xl border-2 border-ink bg-sky-pastel text-ink shadow-toon-sm flex items-center justify-between gap-2 cursor-pointer">
+                <div class="flex flex-col">
+                  <span class="font-body text-sm font-extrabold">OnePlus 12 · 主力机</span>
+                  <span class="font-mono text-xs text-ink-muted">192.168.31.148:5740</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full border-2 border-ink bg-cream-card font-body text-xs font-extrabold">已填入</span>
+              </div>
+
+              <div role="button" tabindex="0" data-ip="192.168.31.204" class="lan-device-item p-2.5 rounded-xl border-2 border-ink bg-cream text-ink flex items-center justify-between gap-2 cursor-pointer">
+                <div class="flex flex-col">
+                  <span class="font-body text-sm font-extrabold">Pixel 8 Pro · 测试机</span>
+                  <span class="font-mono text-xs text-ink-muted">192.168.31.204:5740</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full border-2 border-ink bg-cream-soft font-body text-xs font-extrabold">点选</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Connect / Disconnect Buttons -->
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <button
+              id="connect-btn"
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full border-2 border-ink bg-sky-strong text-ink font-body text-sm font-extrabold shadow-toon-sm active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-transform"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bolt</span>
+              <span>发起连接</span>
+            </button>
+            <button
+              id="disconnect-btn"
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full border-2 border-ink bg-berry-pastel text-ink font-body text-sm font-extrabold shadow-toon-sm active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-transform"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">link_off</span>
+              <span>断开连接</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 5. Directory Operations -->
+        <section class="p-4 rounded-2xl border-2 border-ink dark:border-night-ink bg-cream-card dark:bg-night-card shadow-toon dark:shadow-toon-dark flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display text-lg font-bold text-ink dark:text-night-ink">电脑接收目录</h2>
+            <span class="font-body text-xs font-bold text-ink-muted dark:text-night-muted">自动保存</span>
+          </div>
+
+          <input
+            type="text"
+            value="D:\Transfers\OnePlus12_RAW"
+            aria-label="电脑端接收根目录"
+            class="w-full px-3 py-2 rounded-xl border-2 border-ink bg-cream-soft text-ink font-mono text-xs font-bold focus-visible:ring-2 focus-visible:ring-sky-strong focus:outline-none"
+          >
+
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="inline-flex items-center justify-center gap-1 py-2 rounded-full border-2 border-ink bg-butter-pastel text-ink font-body text-xs font-extrabold shadow-toon-sm">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">drive_folder_upload</span>
+              <span>选择目录</span>
+            </button>
+            <button type="button" class="inline-flex items-center justify-center gap-1 py-2 rounded-full border-2 border-ink bg-mint-pastel text-ink font-body text-xs font-extrabold shadow-toon-sm">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">folder_open</span>
+              <span>打开目录</span>
+            </button>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Right Telemetry & Log Workspace -->
+      <main class="p-6 flex flex-col gap-6">
+        <!-- Fault Tolerance Cartoon Banner -->
+        <div class="px-4 py-3 rounded-2xl border-2 border-ink bg-butter-pastel text-ink shadow-toon-sm flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">alt_route</span>
+            <span class="font-body text-sm font-extrabold">多通道容错保护中：辅助网卡 <span class="font-mono text-xs">eth1 (192.168.137.1)</span> 没连上，已机智跳过并由其余 2 条通道全速搬运！</span>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full border-2 border-ink bg-cream-card font-mono text-xs font-bold shrink-0">2/3 ONLINE</span>
+        </div>
+
+        <!-- Top Pastel KPI Cards -->
+        <section aria-label="实时传输总览" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+          <article class="h-full p-4 rounded-2xl border-2 border-ink bg-sky-pastel text-ink shadow-toon flex flex-col justify-between gap-2">
+            <header class="flex items-center justify-between">
+              <h3 class="font-body text-sm font-extrabold">合并总速率</h3>
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">speed</span>
+            </header>
+            <div class="flex items-baseline gap-1.5">
+              <span class="font-mono text-3xl font-bold tabular-nums">184.6</span>
+              <span class="font-mono text-sm font-bold">MB/s</span>
+            </div>
+            <span class="font-body text-xs font-bold">下载 181.1 MB/s · 上传 3.5 MB/s</span>
+          </article>
+
+          <article class="h-full p-4 rounded-2xl border-2 border-ink bg-berry-pastel text-ink shadow-toon flex flex-col justify-between gap-2">
+            <header class="flex items-center justify-between">
+              <h3 class="font-body text-sm font-extrabold">峰值速率</h3>
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">trending_up</span>
+            </header>
+            <div class="flex items-baseline gap-1.5">
+              <span class="font-mono text-3xl font-bold tabular-nums">210.4</span>
+              <span class="font-mono text-sm font-bold">MB/s</span>
+            </div>
+            <span class="font-body text-xs font-bold">最高冲刺记录于 11:49:18</span>
+          </article>
+
+          <article class="h-full p-4 rounded-2xl border-2 border-ink bg-mint-pastel text-ink shadow-toon flex flex-col justify-between gap-2">
+            <header class="flex items-center justify-between">
+              <h3 class="font-body text-sm font-extrabold">本次累计传输</h3>
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">database</span>
+            </header>
+            <div class="flex items-baseline gap-1.5">
+              <span class="font-mono text-3xl font-bold tabular-nums">18.42</span>
+              <span class="font-mono text-sm font-bold">GB</span>
+            </div>
+            <span class="font-body text-xs font-bold">已搬完 42 个文件 · 还剩 2 个</span>
+          </article>
+        </section>
+
+        <!-- Per-Channel Status & Active File Tasks -->
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
+          <!-- Multi-Channel NIC Status -->
+          <section class="p-4 rounded-2xl border-2 border-ink dark:border-night-ink bg-cream-card dark:bg-night-card shadow-toon dark:shadow-toon-dark flex flex-col gap-3">
+            <header class="flex items-center justify-between">
+              <h2 class="font-display text-lg font-bold text-ink dark:text-night-ink">多通道传输状态</h2>
+              <span class="px-2.5 py-0.5 rounded-full border-2 border-ink bg-lavender-pastel text-ink font-mono text-xs font-bold">3 CHANNELS</span>
+            </header>
+
+            <div class="flex flex-col gap-2.5">
+              <!-- Channel 1 -->
+              <div class="p-3 rounded-xl border-2 border-ink bg-cream-soft text-ink flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-body text-sm font-extrabold">USB-C RNDIS (ADB :5740)</span>
+                  <span class="px-2 py-0.5 rounded-full border-2 border-ink bg-mint-pastel font-body text-xs font-extrabold tabular-nums">活跃 · 占比 52%</span>
+                </div>
+                <div class="w-full h-3 rounded-full border-2 border-ink bg-cream-card overflow-hidden">
+                  <div class="h-full bg-sky-strong" style="width: 52%;"></div>
+                </div>
+                <div class="flex items-center justify-between font-mono text-xs font-bold tabular-nums text-ink-muted">
+                  <span>下载 96.4 MB/s</span>
+                  <span>上传 2.1 MB/s</span>
+                </div>
+              </div>
+
+              <!-- Channel 2 -->
+              <div class="p-3 rounded-xl border-2 border-ink bg-cream-soft text-ink flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-body text-sm font-extrabold">5GHz Wi-Fi (192.168.31.148)</span>
+                  <span class="px-2 py-0.5 rounded-full border-2 border-ink bg-mint-pastel font-body text-xs font-extrabold tabular-nums">活跃 · 占比 48%</span>
+                </div>
+                <div class="w-full h-3 rounded-full border-2 border-ink bg-cream-card overflow-hidden">
+                  <div class="h-full bg-lavender-strong" style="width: 48%;"></div>
+                </div>
+                <div class="flex items-center justify-between font-mono text-xs font-bold tabular-nums text-ink-muted">
+                  <span>下载 88.2 MB/s</span>
+                  <span>上传 1.4 MB/s</span>
+                </div>
+              </div>
+
+              <!-- Channel 3 -->
+              <div class="p-3 rounded-xl border-2 border-ink bg-cream text-ink flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-body text-sm font-extrabold">辅助网卡 eth1 (192.168.137.1)</span>
+                  <span class="px-2 py-0.5 rounded-full border-2 border-ink bg-butter-pastel font-body text-xs font-extrabold">已跳过</span>
+                </div>
+                <div class="w-full h-3 rounded-full border-2 border-ink bg-cream-card overflow-hidden">
+                  <div class="h-full bg-butter-strong" style="width: 0%;"></div>
+                </div>
+                <div class="flex items-center justify-between font-mono text-xs font-bold tabular-nums text-ink-muted">
+                  <span>下载 0.0 MB/s</span>
+                  <span>超时 1500ms · 自动容错跳过</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Active File Transfer Tasks -->
+          <section class="p-4 rounded-2xl border-2 border-ink dark:border-night-ink bg-cream-card dark:bg-night-card shadow-toon dark:shadow-toon-dark flex flex-col gap-3">
+            <header class="flex items-center justify-between">
+              <h2 class="font-display text-lg font-bold text-ink dark:text-night-ink">正在搬运的文件</h2>
+              <span class="px-2.5 py-0.5 rounded-full border-2 border-ink bg-berry-pastel text-ink font-mono text-xs font-bold">2 ACTIVE</span>
+            </header>
+
+            <div class="flex flex-col gap-2.5">
+              <div class="p-3 rounded-xl border-2 border-ink bg-cream-soft text-ink flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-sm font-bold truncate">IMG_20261227_RAW_Batch_04.dng</span>
+                  <span class="px-2 py-0.5 rounded-full border-2 border-ink bg-sky-pastel font-mono text-xs font-bold shrink-0">70%</span>
+                </div>
+                <div class="w-full h-3 rounded-full border-2 border-ink bg-cream-card overflow-hidden">
+                  <div class="h-full bg-mint-strong" style="width: 70%;"></div>
+                </div>
+                <div class="flex items-center justify-between font-mono text-xs font-bold tabular-nums text-ink-muted">
+                  <span>148.2 / 210.0 MB</span>
+                  <span>112.4 MB/s · USB-C + 5GHz</span>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-xl border-2 border-ink bg-cream-soft text-ink flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-sm font-bold truncate">OnePlus12_4K60_Master_02.mov</span>
+                  <span class="px-2 py-0.5 rounded-full border-2 border-ink bg-sky-pastel font-mono text-xs font-bold shrink-0">58%</span>
+                </div>
+                <div class="w-full h-3 rounded-full border-2 border-ink bg-cream-card overflow-hidden">
+                  <div class="h-full bg-sky-strong" style="width: 58%;"></div>
+                </div>
+                <div class="flex items-center justify-between font-mono text-xs font-bold tabular-nums text-ink-muted">
+                  <span>1.84 / 3.20 GB</span>
+                  <span>72.2 MB/s · 5GHz Wi-Fi</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Real-Time Timestamped Logs -->
+        <section class="p-4 rounded-2xl border-2 border-ink dark:border-night-ink bg-cream-card dark:bg-night-card shadow-toon dark:shadow-toon-dark flex flex-col gap-3">
+          <header class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <h2 class="font-display text-lg font-bold text-ink dark:text-night-ink">实时运行日志</h2>
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-log-filter="all" class="log-filter-btn px-2.5 py-0.5 rounded-full border-2 border-ink bg-sky-pastel text-ink font-body text-xs font-extrabold">全部</button>
+                <button type="button" data-log-filter="adb" class="log-filter-btn px-2.5 py-0.5 rounded-full border-2 border-ink bg-cream-soft text-ink font-body text-xs font-bold">ADB 与连接</button>
+                <button type="button" data-log-filter="xfer" class="log-filter-btn px-2.5 py-0.5 rounded-full border-2 border-ink bg-cream-soft text-ink font-body text-xs font-bold">文件传输</button>
+              </div>
+            </div>
+
+            <button
+              id="clear-logs-btn"
+              type="button"
+              class="inline-flex items-center gap-1 px-3 py-1 rounded-full border-2 border-ink bg-berry-pastel text-ink font-body text-xs font-extrabold shadow-toon-sm active:translate-x-[1px] active:translate-y-[1px]"
+            >
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">delete_sweep</span>
+              <span>清空日志</span>
+            </button>
+          </header>
+
+          <div id="log-console" class="p-3 rounded-xl border-2 border-ink bg-cream-soft text-ink font-mono text-xs tabular-nums flex flex-col gap-1.5 max-h-48 overflow-y-auto">
+            <div data-cat="adb"><span class="text-ink-muted">[11:51:38]</span> <span class="font-bold">[ADB]</span> 发现设备 OnePlus 12 (8f3a91c2)，应用 v2.4.0 已就绪，跳过安装。</div>
+            <div data-cat="adb"><span class="text-ink-muted">[11:51:40]</span> <span class="font-bold">[ADB]</span> 已自动唤起手机端并打通 tcp:5740 端口转发 (重试 1 次后握手成功)。</div>
+            <div data-cat="adb"><span class="text-ink-muted">[11:51:42]</span> <span class="font-bold">[NIC]</span> 辅助通道 eth1 (192.168.137.1) 超时，已跳过并保留 USB-C + 5GHz 双通道。</div>
+            <div data-cat="xfer"><span class="text-ink-muted">[11:51:45]</span> <span class="font-bold">[XFER]</span> 正在接收 IMG_20261227_RAW_Batch_04.dng (210.0 MB) -&gt; D:\Transfers\OnePlus12_RAW</div>
+            <div data-cat="xfer"><span class="text-ink-muted">[11:51:49]</span> <span class="font-bold">[XFER]</span> 并发加速中：OnePlus12_4K60_Master_02.mov 分配至 5GHz Wi-Fi 通道 (72.2 MB/s)。</div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const htmlEl = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle-btn');
+      const themeIcon = document.getElementById('theme-icon');
+      const themeLabel = document.getElementById('theme-label');
+      const tabAdb = document.getElementById('tab-adb');
+      const tabLan = document.getElementById('tab-lan');
+      const panelAdb = document.getElementById('panel-adb');
+      const panelLan = document.getElementById('panel-lan');
+      const lanIpInput = document.getElementById('lan-ip-input');
+      const logConsole = document.getElementById('log-console');
+      const clearLogsBtn = document.getElementById('clear-logs-btn');
+      const connectBtn = document.getElementById('connect-btn');
+      const disconnectBtn = document.getElementById('disconnect-btn');
+      const globalStatusText = document.getElementById('global-status-text');
+
+      function appendLog(tag, msg) {
+        if (!logConsole) return;
+        const ts = new Date().toTimeString().slice(0, 8);
+        const row = document.createElement('div');
+        row.dataset.cat = tag === 'XFER' ? 'xfer' : 'adb';
+        row.innerHTML = '<span class="text-ink-muted">[' + ts + ']</span> <span class="font-bold">[' + tag + ']</span> ' + msg;
+        logConsole.appendChild(row);
+        logConsole.scrollTop = logConsole.scrollHeight;
+      }
+
+      try {
+        if (localStorage.getItem('lb_q_theme') === 'dark') {
+          htmlEl.classList.add('dark');
+          themeIcon.textContent = 'light_mode';
+          themeLabel.textContent = '日间模式';
+        }
+      } catch (e) {}
+
+      themeBtn.addEventListener('click', function () {
+        const isDark = htmlEl.classList.toggle('dark');
+        themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        themeLabel.textContent = isDark ? '日间模式' : '夜间模式';
+        try { localStorage.setItem('lb_q_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+        appendLog('CFG', '已切换主题：' + (isDark ? '夜间模式' : '日间模式'));
+      });
+
+      function switchMode(mode) {
+        const isAdb = mode === 'adb';
+        tabAdb.setAttribute('aria-selected', String(isAdb));
+        tabLan.setAttribute('aria-selected', String(!isAdb));
+        if (isAdb) {
+          tabAdb.className = 'inline-flex items-center justify-center gap-1.5 py-2 rounded-full bg-sky-strong border-2 border-ink text-ink font-body text-sm font-extrabold shadow-toon-sm';
+          tabLan.className = 'inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-ink-muted dark:text-night-muted font-body text-sm font-extrabold hover:text-ink dark:hover:text-night-ink';
+          panelAdb.hidden = false;
+          panelLan.hidden = true;
+        } else {
+          tabLan.className = 'inline-flex items-center justify-center gap-1.5 py-2 rounded-full bg-sky-strong border-2 border-ink text-ink font-body text-sm font-extrabold shadow-toon-sm';
+          tabAdb.className = 'inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-ink-muted dark:text-night-muted font-body text-sm font-extrabold hover:text-ink dark:hover:text-night-ink';
+          panelAdb.hidden = true;
+          panelLan.hidden = false;
+        }
+      }
+
+      tabAdb.addEventListener('click', function () { switchMode('adb'); });
+      tabLan.addEventListener('click', function () { switchMode('lan'); });
+
+      document.querySelectorAll('.adb-toggle').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const next = btn.getAttribute('aria-checked') !== 'true';
+          btn.setAttribute('aria-checked', String(next));
+          const thumb = btn.querySelector('span');
+          btn.classList.toggle('bg-mint-strong', next);
+          btn.classList.toggle('bg-cream-soft', !next);
+          thumb.classList.toggle('translate-x-5', next);
+          thumb.classList.toggle('translate-x-0', !next);
+          appendLog('ADB', (btn.getAttribute('aria-label') || '开关') + ' 已' + (next ? '开启' : '关闭'));
+        });
+      });
+
+      document.querySelectorAll('.lan-device-item').forEach(function (item) {
+        item.addEventListener('click', function () {
+          const ip = item.getAttribute('data-ip');
+          if (ip && lanIpInput) {
+            lanIpInput.value = ip;
+            appendLog('LAN', '已点选设备并填入 IP：' + ip);
+          }
+        });
+      });
+
+      connectBtn.addEventListener('click', function () {
+        globalStatusText.textContent = '已连上啦 · 2 条通道飞奔中';
+        appendLog('LINK', '连接成功，小助手已就位！');
+      });
+
+      disconnectBtn.addEventListener('click', function () {
+        globalStatusText.textContent = '已断开休息中';
+        appendLog('LINK', '已主动断开连接。');
+      });
+
+      document.querySelectorAll('.log-filter-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const filter = btn.getAttribute('data-log-filter');
+          logConsole.querySelectorAll('div[data-cat]').forEach(function (row) {
+            row.hidden = filter !== 'all' && row.dataset.cat !== filter;
+          });
+        });
+      });
+
+      clearLogsBtn.addEventListener('click', function () {
+        logConsole.innerHTML = '';
+        appendLog('SYS', '日志已清空啦！');
+      });
+    })();
+  </script>
+</body>
+</html>

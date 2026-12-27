@@ -1,8 +1,13 @@
 package top.weixiansen574.hybridfilexfer.droidcore;
 
+import android.os.Build;
+import android.os.Environment;
 import android.os.RemoteException;
 
+import java.io.File;
 import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.ServerSocketChannel;
@@ -34,9 +39,12 @@ import top.weixiansen574.hybridfilexfer.core.callback.TransferFileCallback;
 import top.weixiansen574.nio.DataByteChannel;
 
 public class HFXServer extends HFXService {
+    public static final int DISCOVERY_PORT = 5741;
     public static HFXServer instance;
     protected final IIOService ioService;
     protected ServerSocketChannel serverSocketChannel;
+    protected DatagramSocket discoverySocket;
+    protected DataByteChannel pcCtChannel;
     protected int remoteFileSystem;
     protected String remoteHomeDir;
 
@@ -53,9 +61,11 @@ public class HFXServer extends HFXService {
             return;
         }
         this.serverSocketChannel = serverSocketChannel;
+        startDiscoveryResponder(port);
         callback.onStatedServer();
         //控制通道
         DataByteChannel ctChannel;
+        DataByteChannel pcCtChannel;
         //传输通道
         List<TransferConnection> connections;
         //第一此accept的为控制通道
@@ -81,6 +91,7 @@ public class HFXServer extends HFXService {
                 continue;
             }
             ctChannel.writeBoolean(true);//版本正确匹配
+            pcCtChannel = new DataByteChannel(serverSocketChannel.accept());
             ctChannel.writeInt(interfaceList.size());//网卡IP数量
             for (ServerNetInterface netInterface : interfaceList) {
                 byte[] address = netInterface.address.getAddress();
@@ -108,14 +119,18 @@ public class HFXServer extends HFXService {
                     ctChannel.writeBoolean(true);
                     callback.onAccepted(name);
                 } else {
-                    ctChannel.writeBoolean(false);
-                    ctChannel.close();
                     callback.onAcceptFailed(name);
-                    continue conn;
+                    // 允许跳过失败的辅助传输通道，只要最终至少一条通道可用即可继续
+                    ctChannel.writeBoolean(true);
                 }
+            }
+            if (connections.isEmpty()) {
+                ctChannel.close();
+                continue conn;
             }
             break;
         }
+        stopDiscoveryResponder();
 
         LinkedBlockingDeque<ByteBuffer> buffers = this.buffers;
         //告知对方创建的缓冲区块数量
@@ -148,11 +163,148 @@ public class HFXServer extends HFXService {
         //读取对方设定的主目录
         this.remoteHomeDir = ctChannel.readUTF();
         this.ctChannel = ctChannel;
+        this.pcCtChannel = pcCtChannel;
         this.connections = connections;
+        String phoneHomeDir = Environment.getExternalStorageDirectory().getAbsolutePath();
+        pcCtChannel.writeUTF(phoneHomeDir);
+        startPcCommandLoop();
         callback.onConnectSuccess();
     }
 
+    private void startPcCommandLoop() {
+        Thread thread = new Thread(() -> {
+            TransferFileCallback noOpCallback = new TransferFileCallback() {
+                @Override public void onFileUploading(String iName, String path, long targetSize, long totalSize) {}
+                @Override public void onFileDownloading(String iName, String path, long targetSize, long totalSize) {}
+                @Override public void onSpeedInfo(List<top.weixiansen574.hybridfilexfer.core.bean.TrafficInfo> trafficInfoList) {}
+                @Override public void onChannelComplete(String iName, long traffic, long time) {}
+                @Override public void onChannelError(String iName, int errorType, String message) {}
+                @Override public void onReadFileError(String message) {}
+                @Override public void onWriteFileError(String message) {}
+                @Override public void onComplete(boolean isUpload, long traffic, long time) {}
+                @Override public void onIncomplete() {}
+            };
+            try {
+                while (pcCtChannel != null) {
+                    short id = pcCtChannel.readShort();
+                    switch (id) {
+                        case ControllerIdentifiers.LIST_FILES: {
+                            String path = pcCtChannel.readUTF();
+                            List<RemoteFile> files;
+                            try {
+                                files = listLocalFiles(path);
+                            } catch (Exception e) {
+                                files = null;
+                            }
+                            if (files == null) {
+                                pcCtChannel.writeInt(-1);
+                            } else {
+                                pcCtChannel.writeInt(files.size());
+                                for (RemoteFile file : files) {
+                                    pcCtChannel.writeUTF(file.getName());
+                                    pcCtChannel.writeUTF(file.getPath());
+                                    pcCtChannel.writeLong(file.lastModified());
+                                    pcCtChannel.writeLong(file.getSize());
+                                    pcCtChannel.writeBoolean(file.isDirectory());
+                                }
+                            }
+                            break;
+                        }
+                        case ControllerIdentifiers.DELETE_FILE: {
+                            String target = pcCtChannel.readUTF();
+                            boolean ok;
+                            try {
+                                ok = deleteLocalFile(target);
+                            } catch (Exception e) {
+                                ok = false;
+                            }
+                            pcCtChannel.writeBoolean(ok);
+                            break;
+                        }
+                        case ControllerIdentifiers.MKDIR: {
+                            String parent = pcCtChannel.readUTF();
+                            String child = pcCtChannel.readUTF();
+                            boolean ok;
+                            try {
+                                ok = createLocalDir(parent, child);
+                            } catch (Exception e) {
+                                ok = false;
+                            }
+                            pcCtChannel.writeBoolean(ok);
+                            break;
+                        }
+                        case ControllerIdentifiers.REQUEST_RECEIVE: {
+                            synchronized (transferLock) {
+                                if (!receiveFiles(pcCtChannel, noOpCallback)) {
+                                    return;
+                                }
+                            }
+                            break;
+                        }
+                        case ControllerIdentifiers.REQUEST_SEND: {
+                            int listSize = pcCtChannel.readInt();
+                            List<RemoteFile> fileList = new ArrayList<>(listSize);
+                            for (int i = 0; i < listSize; i++) {
+                                fileList.add(new RemoteFile(new File(pcCtChannel.readUTF())));
+                            }
+                            Directory localDir = new Directory(pcCtChannel.readUTF(), Directory.FILE_SYSTEM_UNIX);
+                            int pcFs = pcCtChannel.readInt();
+                            Directory remoteDir = new Directory(pcCtChannel.readUTF(), pcFs);
+                            synchronized (transferLock) {
+                                if (!sendFiles(pcCtChannel, fileList, localDir, remoteDir, noOpCallback)) {
+                                    return;
+                                }
+                            }
+                            break;
+                        }
+                        case ControllerIdentifiers.SHUTDOWN:
+                            return;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }, "HFX-PcCommandLoop");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void startDiscoveryResponder(int serverPort) {
+        stopDiscoveryResponder();
+        Thread thread = new Thread(() -> {
+            try (DatagramSocket socket = new DatagramSocket(DISCOVERY_PORT)) {
+                discoverySocket = socket;
+                socket.setBroadcast(true);
+                byte[] buf = new byte[256];
+                String deviceLabel = (Build.MANUFACTURER + " " + Build.MODEL).trim();
+                byte[] reply = ("HFX_SERVER|" + deviceLabel + "|" + serverPort + "|" + VERSION_CODE)
+                        .getBytes(StandardCharsets.UTF_8);
+                while (!socket.isClosed()) {
+                    DatagramPacket packet = new DatagramPacket(buf, buf.length);
+                    socket.receive(packet);
+                    String msg = new String(packet.getData(), packet.getOffset(), packet.getLength(), StandardCharsets.UTF_8).trim();
+                    if ("HFX_DISCOVER".equals(msg)) {
+                        DatagramPacket resp = new DatagramPacket(reply, reply.length, packet.getAddress(), packet.getPort());
+                        socket.send(resp);
+                    }
+                }
+            } catch (IOException ignored) {
+            } finally {
+                discoverySocket = null;
+            }
+        }, "HFX-LanDiscovery");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void stopDiscoveryResponder() {
+        DatagramSocket socket = discoverySocket;
+        if (socket != null && !socket.isClosed()) {
+            socket.close();
+        }
+    }
+
     public void closeServerSocket() {
+        stopDiscoveryResponder();
         if (serverSocketChannel != null) {
             try {
                 serverSocketChannel.close();
@@ -175,20 +327,24 @@ public class HFXServer extends HFXService {
     }
 
     public void sendFilesToRemote(List<RemoteFile> files, Directory localDir, Directory remoteDir, TransferFileCallback callback) throws IOException {
-        ctChannel.writeShort(ControllerIdentifiers.REQUEST_RECEIVE);//请求对方接收
-        sendFiles(files,localDir,remoteDir,callback);
+        synchronized (transferLock) {
+            ctChannel.writeShort(ControllerIdentifiers.REQUEST_RECEIVE);//请求对方接收
+            sendFiles(files, localDir, remoteDir, callback);
+        }
     }
 
     public void sendFilesToShelf(List<RemoteFile> files, Directory localDir, Directory remoteDir, TransferFileCallback callback) throws IOException {
-        ctChannel.writeShort(ControllerIdentifiers.REQUEST_SEND);
-        ctChannel.writeInt(files.size());
-        for (RemoteFile file : files) {
-            ctChannel.writeUTF(file.getPath());
+        synchronized (transferLock) {
+            ctChannel.writeShort(ControllerIdentifiers.REQUEST_SEND);
+            ctChannel.writeInt(files.size());
+            for (RemoteFile file : files) {
+                ctChannel.writeUTF(file.getPath());
+            }
+            ctChannel.writeUTF(localDir.path);
+            ctChannel.writeInt(localDir.fileSystem);
+            ctChannel.writeUTF(remoteDir.path);
+            receiveFiles(callback);
         }
-        ctChannel.writeUTF(localDir.path);
-        ctChannel.writeInt(localDir.fileSystem);
-        ctChannel.writeUTF(remoteDir.path);
-        receiveFiles(callback);
     }
 
     public List<RemoteFile> listLocalFiles(String path) throws RemoteException {
@@ -271,6 +427,12 @@ public class HFXServer extends HFXService {
                 try {
                     //通知断开连接
                     ctChannel.writeShort(ControllerIdentifiers.SHUTDOWN);
+                } catch (IOException ignored) {
+                }
+            }
+            if (pcCtChannel != null) {
+                try {
+                    pcCtChannel.close();
                 } catch (IOException ignored) {
                 }
             }

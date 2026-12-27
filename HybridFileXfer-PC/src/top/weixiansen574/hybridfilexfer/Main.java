@@ -4,21 +4,22 @@
  */
 package top.weixiansen574.hybridfilexfer;
 
+import top.weixiansen574.hybridfilexfer.adb.AdbHelper;
 import top.weixiansen574.hybridfilexfer.core.Utils;
 import top.weixiansen574.hybridfilexfer.core.bean.TrafficInfo;
 import top.weixiansen574.hybridfilexfer.core.callback.ClientCallBack;
 import top.weixiansen574.hybridfilexfer.core.callback.ConnectServerCallback;
 import top.weixiansen574.hybridfilexfer.core.callback.TransferFileCallback;
 import top.weixiansen574.hybridfilexfer.jdkcore.JdkHFXClient;
+import top.weixiansen574.hybridfilexfer.ui.MainFrame;
 
-import java.io.BufferedReader;
+import java.awt.GraphicsEnvironment;
 import java.io.File;
-import java.io.IOException;
-import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class Main {
     private static final ConnectServerCallback connectServerCallback = new ConnectServerCallback() {
@@ -148,8 +149,23 @@ public class Main {
 
     /**主函数*/
     public static void main(String[] args) throws Exception {
+        // 无参数或显式指定 --gui 时启动图形界面（非无头环境）
+        if (args.length == 0) {
+            if (!GraphicsEnvironment.isHeadless()) {
+                MainFrame.launch();
+            } else {
+                Strings.printf("help_pages");
+            }
+            return;
+        }
+
         Map<String, String> paramMap = new HashMap<>();
         parseArguments(paramMap, args);
+
+        if (paramMap.containsKey("--gui")) {
+            MainFrame.launch();
+            return;
+        }
 
         // 打印版本号
         if (paramMap.containsKey("-v")) {
@@ -182,7 +198,30 @@ public class Main {
 
         // 设置服务器地址
         final String serverAddress;
+        boolean adbAutoLaunched = false;
         if (connect.equals("adb")) {
+            if (!AdbHelper.isAdbAvailable()) {
+                System.err.println(Strings.get("adb_not_found"));
+                return;
+            }
+            if (!AdbHelper.isAppInstalled(device)) {
+                System.out.println(Strings.get("adb_app_not_installed"));
+                File apk = AdbHelper.findDefaultApk();
+                if (apk != null) {
+                    System.out.println(Strings.get("adb_installing_apk", apk.getAbsolutePath()));
+                    if (!AdbHelper.installApk(device, apk, System.out::println)) {
+                        System.err.println(Strings.get("adb_install_failed"));
+                        return;
+                    }
+                    System.out.println(Strings.get("adb_install_success"));
+                } else {
+                    System.err.println(Strings.get("adb_apk_not_found"));
+                    return;
+                }
+            }
+            System.out.println(Strings.get("adb_launching_app"));
+            adbAutoLaunched = AdbHelper.launchApp(device, true, System.out::println);
+
             if (executeAdbForwardCommand(5740, device)) {
                 System.out.println(Strings.get("adb_forward_succeed"));
                 serverAddress = "127.0.0.1";
@@ -194,7 +233,7 @@ public class Main {
         }
 
         JdkHFXClient hfxClient = new JdkHFXClient(serverAddress, 5740, homeDir);
-        if (hfxClient.connect(connectServerCallback)) {
+        if (connectClient(hfxClient, adbAutoLaunched)) {
             hfxClient.start(clientCallBack);
         }
     }
@@ -236,6 +275,8 @@ public class Main {
                     case "--dir":           key = "-d"; break;
                     case "--help":          key = "-h"; break;
                     case "--version":       key = "-v"; break;
+                    case "--gui":           break;
+                    case "-g":              key = "--gui"; break;
                     case "-c":
                     case "-s":
                     case "-d":
@@ -256,57 +297,83 @@ public class Main {
         }
     }
 
+    private static boolean connectClient(JdkHFXClient hfxClient, boolean allowRetry) throws Exception {
+        int maxAttempts = allowRetry ? 12 : 1;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            AtomicBoolean controlFailed = new AtomicBoolean(false);
+            AtomicBoolean fatalError = new AtomicBoolean(false);
+            int currentAttempt = attempt;
+
+            ConnectServerCallback callback = new ConnectServerCallback() {
+                @Override
+                public void onConnectingControlChannel(String address, int port) {
+                    if (currentAttempt == 1) {
+                        connectServerCallback.onConnectingControlChannel(address, port);
+                    }
+                }
+
+                @Override
+                public void onVersionMismatch(int localVersion, int remoteVersion) {
+                    fatalError.set(true);
+                    connectServerCallback.onVersionMismatch(localVersion, remoteVersion);
+                }
+
+                @Override
+                public void onConnectControlFailed() {
+                    controlFailed.set(true);
+                    if (currentAttempt == maxAttempts) {
+                        connectServerCallback.onConnectControlFailed();
+                    }
+                }
+
+                @Override
+                public void onConnectingTransferChannel(String name, InetAddress inetAddress, InetAddress bindAddress) {
+                    connectServerCallback.onConnectingTransferChannel(name, inetAddress, bindAddress);
+                }
+
+                @Override
+                public void onConnectTransferChannelFailed(String name, InetAddress inetAddress, Exception e) {
+                    connectServerCallback.onConnectTransferChannelFailed(name, inetAddress, e);
+                }
+
+                @Override
+                public void onOOM(int createdBuffers, int requiredBuffers, long maxMemoryMB, String osArch) {
+                    fatalError.set(true);
+                    connectServerCallback.onOOM(createdBuffers, requiredBuffers, maxMemoryMB, osArch);
+                }
+
+                @Override
+                public void onRemoteOOM() {
+                    fatalError.set(true);
+                    connectServerCallback.onRemoteOOM();
+                }
+
+                @Override
+                public void onConnectSuccess(List<String> channelNames) {
+                    connectServerCallback.onConnectSuccess(channelNames);
+                }
+            };
+
+            if (hfxClient.connect(callback)) {
+                return true;
+            }
+            if (fatalError.get() || !controlFailed.get() || attempt == maxAttempts) {
+                return false;
+            }
+            if (attempt == 1) {
+                System.out.println(Strings.get("adb_waiting_server"));
+            }
+            Thread.sleep(800);
+        }
+        return false;
+    }
+
     public static boolean executeAdbForwardCommand(int port, String device) {
         try {
-            // 获取当前jar包所在的目录
-            String jarDirectory = System.getProperty("user.dir");
-
-            // 执行 adb version 命令来检查 adb 是否在环境变量中
-            Process process = Runtime.getRuntime().exec("adb version");
-            int exitCode = process.waitFor();
-
-            // 如果 adb version 执行成功，则说明 adb 已在环境变量中
-            String adbPath;
-            if (exitCode == 0) {
-                adbPath = "adb"; // 环境变量中找到adb
-            } else {
-                adbPath = "./adb"; // 如果没有找到adb，使用当前目录下的 adb
-            }
-
-            // 构建adb forward命令
-            StringBuilder adbCommand = new StringBuilder();
-            adbCommand.append(adbPath);
-
-            if (device != null) {
-                adbCommand.append(" -s ").append(device);
-            }
-            adbCommand.append(" forward tcp:");
-            adbCommand.append(port);
-            adbCommand.append(" tcp:");
-            adbCommand.append(port);
-
-            // 执行adb forward命令
-            Process forwardProcess = Runtime.getRuntime().exec(adbCommand.toString(), null, new File(jarDirectory));
-            BufferedReader errorReader = new BufferedReader(new InputStreamReader(forwardProcess.getErrorStream()));
-            String l;
-            while ((l = errorReader.readLine()) != null) {
-                System.err.println(l);
-            }
-
-            // 读取adb forward命令执行的输出
-            BufferedReader reader = new BufferedReader(new InputStreamReader(forwardProcess.getInputStream()));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                System.out.println("adb:" + line);
-            }
-
-            // 等待命令执行完成
-            int forwardExitCode = forwardProcess.waitFor();
-            return forwardExitCode == 0;
-
-        } catch (IOException | InterruptedException e) {
+            return AdbHelper.forwardPort(device, port, System.out::println);
+        } catch (Exception e) {
             e.printStackTrace();
-            return false; // 执行失败
+            return false;
         }
     }
 

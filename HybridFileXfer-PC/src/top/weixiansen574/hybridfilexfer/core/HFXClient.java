@@ -14,6 +14,7 @@ import top.weixiansen574.hybridfilexfer.core.bean.Directory;
 import top.weixiansen574.hybridfilexfer.core.bean.RemoteFile;
 import top.weixiansen574.hybridfilexfer.core.callback.ClientCallBack;
 import top.weixiansen574.hybridfilexfer.core.callback.ConnectServerCallback;
+import top.weixiansen574.hybridfilexfer.core.callback.TransferFileCallback;
 import top.weixiansen574.nio.DataByteChannel;
 
 public abstract class HFXClient extends HFXService {
@@ -23,6 +24,9 @@ public abstract class HFXClient extends HFXService {
     protected final String homeDir;
     protected boolean isRun = true;
     protected ClientCallBack callBack;
+    protected DataByteChannel pcCtChannel;
+    protected String phoneHomeDir = "/storage/emulated/0";
+    protected final Object pcCmdLock = new Object();
 
     public HFXClient(String serverControllerAddress, int serverPort,String homeDir) {
         this.serverControllerAddress = serverControllerAddress;
@@ -45,7 +49,15 @@ public abstract class HFXClient extends HFXService {
                 ctChannel.close();
                 return false;
             }
+            pcCtChannel = new DataByteChannel(SocketChannel
+                    .open(new InetSocketAddress(serverControllerAddress, serverPort)));
         } catch (IOException e) {
+            if (ctChannel != null) {
+                try {
+                    ctChannel.close();
+                } catch (IOException ignored) {
+                }
+            }
             //System.out.println("控制通道连接到手机失败，请检查手机的服务端是否启动？");
             callback.onConnectControlFailed();
             return false;
@@ -88,23 +100,37 @@ public abstract class HFXClient extends HFXService {
             }*/
             try {
                 if (bindAddress == null) {
-                    socketChannel = SocketChannel.open(new InetSocketAddress(inetAddress, serverPort));
+                    socketChannel = SocketChannel.open();
+                    socketChannel.socket().connect(new InetSocketAddress(inetAddress, serverPort), 3000);
                 } else {
                     socketChannel = SocketChannel.open();
                     socketChannel.bind(new InetSocketAddress(bindAddress, 0));
-                    socketChannel.connect(new InetSocketAddress(inetAddress, serverPort));
+                    socketChannel.socket().connect(new InetSocketAddress(inetAddress, serverPort), 3000);
                 }
                 connections.add(new TransferConnection(name, new DataByteChannel(socketChannel)));
             } catch (IOException e) {
-                callback.onConnectTransferChannelFailed(name,inetAddress, e);
+                callback.onConnectTransferChannelFailed(name, inetAddress, e);
                 ctChannel.writeBoolean(false);
                 ctChannel.writeUTF(name);
-                ctChannel.close();
-                return false;
+                boolean skipSupported;
+                try {
+                    skipSupported = ctChannel.readBoolean();
+                } catch (IOException ignored) {
+                    skipSupported = false;
+                }
+                if (!skipSupported) {
+                    ctChannel.close();
+                    return false;
+                }
+                continue;
             }
             ctChannel.writeBoolean(true);
             ctChannel.writeUTF(name);
             ctChannel.readBoolean();
+        }
+        if (connections.isEmpty()) {
+            ctChannel.close();
+            return false;
         }
         //初始化缓冲区块
         int bufferCount = ctChannel.readInt();
@@ -136,6 +162,7 @@ public abstract class HFXClient extends HFXService {
         ctChannel.writeInt(Directory.getCurrentFileSystem());
         //返回主路径信息给对方
         ctChannel.writeUTF(homeDir);
+        this.phoneHomeDir = pcCtChannel.readUTF();
         //System.out.println("传输通道已全部连接完成");
         List<String> channelNames = new ArrayList<>(connections.size());
         for (TransferConnection connection : connections) {
@@ -211,6 +238,103 @@ public abstract class HFXClient extends HFXService {
     }
 
     protected abstract boolean mkdir(String parent, String child) throws Exception;
+
+    public String getPhoneHomeDir() {
+        return phoneHomeDir;
+    }
+
+    public List<RemoteFile> listPhoneFiles(String path) throws IOException {
+        synchronized (pcCmdLock) {
+            pcCtChannel.writeShort(ControllerIdentifiers.LIST_FILES);
+            pcCtChannel.writeUTF(path);
+            int listSize = pcCtChannel.readInt();
+            if (listSize == -1) {
+                return null;
+            }
+            ArrayList<RemoteFile> files = new ArrayList<>(listSize);
+            for (int i = 0; i < listSize; i++) {
+                files.add(new RemoteFile(
+                        pcCtChannel.readUTF(),
+                        pcCtChannel.readUTF(),
+                        pcCtChannel.readLong(),
+                        pcCtChannel.readLong(),
+                        pcCtChannel.readBoolean()
+                ));
+            }
+            return files;
+        }
+    }
+
+    public boolean deletePhoneFile(String path) throws IOException {
+        synchronized (pcCmdLock) {
+            pcCtChannel.writeShort(ControllerIdentifiers.DELETE_FILE);
+            pcCtChannel.writeUTF(path);
+            return pcCtChannel.readBoolean();
+        }
+    }
+
+    public boolean createPhoneDir(String parent, String child) throws IOException {
+        synchronized (pcCmdLock) {
+            pcCtChannel.writeShort(ControllerIdentifiers.MKDIR);
+            pcCtChannel.writeUTF(parent);
+            pcCtChannel.writeUTF(child);
+            return pcCtChannel.readBoolean();
+        }
+    }
+
+    public boolean sendFilesToPhone(List<RemoteFile> files, Directory localDir, Directory remoteDir, TransferFileCallback callback) throws IOException {
+        synchronized (pcCmdLock) {
+            synchronized (transferLock) {
+                pcCtChannel.writeShort(ControllerIdentifiers.REQUEST_RECEIVE);
+                return sendFiles(pcCtChannel, files, localDir, remoteDir, callback);
+            }
+        }
+    }
+
+    public boolean downloadFilesFromPhone(List<RemoteFile> files, Directory phoneDir, Directory pcDir, TransferFileCallback callback) throws IOException {
+        synchronized (pcCmdLock) {
+            synchronized (transferLock) {
+                pcCtChannel.writeShort(ControllerIdentifiers.REQUEST_SEND);
+                pcCtChannel.writeInt(files.size());
+                for (RemoteFile file : files) {
+                    pcCtChannel.writeUTF(file.getPath());
+                }
+                pcCtChannel.writeUTF(phoneDir.path);
+                pcCtChannel.writeInt(pcDir.fileSystem);
+                pcCtChannel.writeUTF(pcDir.path);
+                return receiveFiles(pcCtChannel, callback);
+            }
+        }
+    }
+
+    public void disconnect() {
+        isRun = false;
+        if (pcCtChannel != null) {
+            try {
+                pcCtChannel.writeShort(ControllerIdentifiers.SHUTDOWN);
+            } catch (IOException ignored) {
+            }
+            try {
+                pcCtChannel.close();
+            } catch (IOException ignored) {
+            }
+        }
+        if (ctChannel != null) {
+            try {
+                ctChannel.close();
+            } catch (IOException ignored) {
+            }
+        }
+        if (connections != null) {
+            for (TransferConnection transferConnection : connections) {
+                try {
+                    transferConnection.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+        freeBuffers();
+    }
 
     private void handleShutdown() {
         isRun = false;
@@ -288,7 +412,9 @@ public abstract class HFXClient extends HFXService {
     private void handleReceiveFiles() throws IOException {
         //System.out.println("准备接收");
         callBack.onReceiving();
-        isRun = receiveFiles(callBack);
+        synchronized (transferLock) {
+            isRun = receiveFiles(callBack);
+        }
     }
 
     private void handleSendFiles() throws IOException {
@@ -300,7 +426,9 @@ public abstract class HFXClient extends HFXService {
         Directory remoteDir = new Directory(ctChannel.readUTF(), ctChannel.readInt());//对方的localDir
         Directory localDir = new Directory(ctChannel.readUTF(), Directory.getCurrentFileSystem());//对方为remoteDir
         callBack.onSending();
-        isRun = sendFiles(fileList,localDir,remoteDir,callBack);
+        synchronized (transferLock) {
+            isRun = sendFiles(fileList, localDir, remoteDir, callBack);
+        }
     }
 
     protected void freeBuffers(){

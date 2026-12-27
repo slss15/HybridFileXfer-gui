@@ -1,72 +1,143 @@
-# 多轨快传
-多轨快传（原双轨快传），一个可以同时使用USB和WIFI等多张网卡传输文件到电脑的软件。
+# 多轨快传（HybridFileXfer · 电脑端 GUI 增强版）
 
-用尽手机一切对外可用IO通道，提升传输速度。
+多轨快传（原双轨快传），一个可以同时使用 **USB (ADB)** 和 **多张 Wi-Fi / 以太网卡** 并发传输文件的高速跨平台传输工具，充分榨干手机与电脑的一切可用 IO 通道。
 
-USB2.0+WIFI6（千兆网口）可以跑到150MB/s（40+110MB/s）！
+- USB 2.0 + Wi-Fi 6（千兆网口）可跑到 **150 MB/s**（约 40 + 110 MB/s）
+- USB 2.0 + Wi-Fi 6 5GHz (160MHz) + 2.4GHz (40MHz) 可跑到 **200+ MB/s**
 
-USB2.0+WIFI6_5G:160mhz+WIFI6_2.4G:40mhz 可以跑到200+MB/s！
+> 本分支在原项目基础上新增了 **LinkBridge 电脑端图形界面（Q版桌面端）**、**左右双栏文件管理器（电脑 <-> 手机双向互传）**、**ADB 一键自动安装/升级/唤起服务**、**局域网自动发现** 以及 **多通道容错保护**。
 
-## 速度测试（USB2.0+WIFI6:GbE）
+---
 
-![PixPin_2024-04-15_20-42-19](PixPin_2024-04-15_20-42-19.png)
+## 新增特性（电脑端 GUI & 自动化）
 
-![PixPin_2024-04-15_20-45-49](PixPin_2024-04-15_20-45-49.png)
+1. **电脑端图形界面（LinkBridge 传输小助手）**
+   - 内置日间（奶油糖果）/ 夜间（暗夜紫）双主题切换，自动持久化保存连接模式、上次 IP、本地目录、APK 路径、自动化开关与窗口尺寸（`~/.hybridfilexfer/config.properties`）。
+   - 支持直接运行 [start-gui.bat](HybridFileXfer-PC/start-gui.bat)、[HybridFileXferLauncher.exe](HybridFileXfer-PC/HybridFileXferLauncher.exe) 或无参运行 `java -jar HybridFileXfer.jar` 启动。
+2. **左右双栏文件管理器（电脑 <-> 手机）**
+   - **左栏（电脑端）**：浏览盘符/目录、快捷跳转（盘符 / 桌面 / 下载 / 打开目录）、多选、双击进入目录、新建/删除文件夹，点击 **「发送到手机 ->」** 发送到手机当前目录；也支持直接从系统资源管理器拖放文件到右栏发送。
+   - **右栏（手机端）**：基于协议 `301` 的独立控制通道（兼容 Shizuku 正常 / ROOT / ADB 模式权限），支持快捷跳转（内部存储 / `Download` / `DCIM` / `Pictures`）、新建/删除、以及点击 **「<- 接收到电脑」** 下载到电脑当前目录。
+3. **ADB 模式全自动连接**
+   - 自动检测在线 ADB 设备并读取设备名称。
+   - **自动安装/升级 APK**：若手机未安装多轨快传（或版本低于当前协议版本 `301`），自动使用指定或探测到的 `.apk` 执行 `adb install -r -g`，并尝试自动授予 `MANAGE_EXTERNAL_STORAGE` 存储权限。
+   - **自动唤起并启动服务**：通过 ADB 启动手机端 `MainActivity`（携带 `auto_start=true`）自动点击启动服务，完成 `5740` 端口转发后自动轮询重连直到就绪。
+4. **局域网 UDP 自动发现**
+   - 手机端等待连接时在 UDP `5741` 端口响应局域网探测，电脑端在「局域网直连」模式下点击 **「扫描局域网」** 即可列出在线手机设备并点选填入 IP。
+5. **多通道容错与实时遥测**
+   - 辅助传输通道连接超时（3 秒）或失败时自动跳过并提示容错保护，只要至少一条通道连通即可继续高速传输。
+   - 实时展示**合并总速率**、**峰值速率**、**本次累计传输量**、**各通道上传/下载速率与负载占比**、**单文件传输进度**以及按「全部 / ADB 与连接 / 文件传输」分类过滤的运行日志。
 
+---
 
+## 速度测试（USB 2.0 + Wi-Fi 6：GbE）
 
-# 使用
+![PixPin_2024-04-15_20-42-19](docs/images/PixPin_2024-04-15_20-42-19.png)
+
+![PixPin_2024-04-15_20-45-49](docs/images/PixPin_2024-04-15_20-45-49.png)
+
+---
+
+## 目录结构
+
+```text
+HybridFileXfer/
+├── HybridFileXfer-Android/          # Android 端源码（Gradle 工程）
+├── HybridFileXfer-PC/               # 电脑端 Java 工程（JDK 8+）
+│   ├── src/                         # Java 源码、多语言资源与图标资源
+│   │   └── top/weixiansen574/hybridfilexfer/
+│   │       ├── adb/                 # ADB 设备枚举、APK 安装/升级、唤起与端口转发
+│   │       ├── config/              # 用户配置持久化（AppConfig）
+│   │       ├── core/                # 多通道核心传输与双向控制协议（v301）
+│   │       ├── jdkcore/             # PC 端 NIO FileChannel 读写实现
+│   │       ├── net/                 # 局域网 UDP 自动发现（LanDiscovery）
+│   │       └── ui/                  # LinkBridge Q版桌面 GUI 与双栏文件管理器
+│   ├── adb/                         # 内置 Windows adb.exe 与 DLL
+│   ├── legacy/                      # 旧版 C 语言启动器存档
+│   ├── build.ps1                    # 一键编译打包 JAR / jpackage 独立应用脚本
+│   ├── start-gui.bat                # Windows 一键无黑框启动 GUI（失败时保留报错）
+│   ├── HybridFileXferLauncher.exe   # Windows 启动器（Native AOT）
+│   └── HybridFileXfer.jar           # 电脑端可执行 JAR（含 GUI 与 CLI）
+├── HybridFileXferLauncher/          # .NET 启动器源码
+├── script/                          # 命令行快捷脚本（ADB / 网络 / 手机对传转发）
+└── docs/
+    ├── images/                      # 文档截图与说明图片
+    └── stitch/                      # UI 设计参考稿与资源
+```
+
+---
+
+## 快速开始
+
+### 1. 电脑端图形界面（推荐）
+
+确保已安装 **Java 8 及以上环境**（推荐 JDK 17）：
+- **Windows**：直接双击 `HybridFileXfer-PC/start-gui.bat` 或 `HybridFileXfer-PC/HybridFileXferLauncher.exe`。
+- **Linux / macOS**：在 `HybridFileXfer-PC` 目录下执行：
+  ```bash
+  java -Dfile.encoding=UTF-8 -jar HybridFileXfer.jar
+  ```
+- **USB ADB 一键连通**：手机开启 USB 调试并插上数据线 -> 电脑端选择对应设备 -> 点击 **「发起连接」**，程序会自动完成 APK 安装/升级、唤起手机端服务、端口转发与通道连接，随后即可在右侧双栏文件管理器中双向互传。
+
+> **注意**：由于本项目在通信协议 `301` 中新增了电脑端主动控制通道与 `auto_start` / UDP 自动发现能力，首次使用请确保手机端已安装配套编译的新版 APK（开启「未安装时自动安装 APK」后，ADB 连接时会自动检测并升级）。
+
+### 2. 源码编译与打包
+
+**编译电脑端 JAR（Windows PowerShell）**
+```powershell
+powershell -ExecutionPolicy Bypass -File HybridFileXfer-PC\build.ps1
+```
+如需使用 JDK 17+ `jpackage` 打包成免 Java 环境的独立应用目录：
+```powershell
+powershell -ExecutionPolicy Bypass -File HybridFileXfer-PC\build.ps1 -PackageApp
+```
+
+**编译 Android 端 APK**
+```powershell
+cd HybridFileXfer-Android
+.\gradlew.bat assembleDebug
+```
+编译生成的 `HybridFileXfer-Android/app/build/outputs/apk/debug/app-debug.apk` 会被电脑端自动识别用于 ADB 安装与升级。
+
+---
+
+# 详细使用说明
 
 ## 模式
 
-IO服务的启动模式，可选正常、ROOT、ADB，依靠Shizuku启动。
+IO 服务的启动模式，可选正常、ROOT、ADB，依靠 Shizuku 启动。
 
-ROOT可以访问data目录那些的，权限最高，ADB权限也稍微高那么点点，比如可以访问外置SD卡目录。
-
-注意：`~/Android/data/`目录需要ROOT模式，ADB做不到。请不要指责我，感到不适请发邮件到谷歌安卓部那抗议！
+- **ROOT**：可访问 `/data` 等受限目录，权限最高。
+- **ADB**：权限高于普通应用（如访问部分外置 SD 卡目录）。
+- 注意：`~/Android/data/` 目录需要 ROOT 模式，ADB 做不到。
 
 ## 网卡与通道
 
-选择要用于传输的网卡，一个网卡一个通道。
+选择要用于传输的网卡，一个网卡一个通道。只要能被识别为网卡的都会显示在列表中：
 
-只要能被识别为网卡的，都会显示在网卡列表中，比如这些
-
-- 连接一个WIFI
-- 连接双WLAN加速的辅助WIFI
-- 打开热点
-- USB网络共享
-- 蓝牙网络共享（不建议用）
+- 连接一个 Wi-Fi / 双 WLAN 加速的辅助 Wi-Fi
+- 手机开启热点 / 电脑热点
+- USB 网络共享
 - 物理以太网口
-- VPN软件的TUN网卡（请勿选择）
-- ~~蜂窝网络~~（已过滤，若有需要请修改编译源码）
+- VPN 软件的 TUN 网卡（**请勿选择**）
+- ~~蜂窝网络~~（已过滤，若有需要请修改源码）
 
-请选择**可以同电脑进行局域网传输**的网卡
+`USB_ADB` 通过 `adb forward tcp:<port> tcp:<port>` 将手机端口转发到本机 `127.0.0.1` 进行 USB 通道传输。
 
-USB_ADB的连接比较特殊，它是通过`adb forward tcp:<port> tcp:<port>`转发命令实现的，将手机的端口转发到本机（127.0.0.1）上，使其能够通过USB进行网络传输。
-
-## 连接
+## 手机端与传统命令行连接
 
 ### 手机端
 
-插上数据线并连接WIFI，WIFI**需要与电脑处在同一局域网内**（推荐电脑使用网线直连路由器）
-
-USB_ADB的连接需要USB调试，请到开发者选项中打开，**如果你因各种原因不能使用ADB，可以改用USB网络共享代替ADB。**
-
-主界面选择好模式后点击按钮`启动服务器并等待连接`，状态显示“等待连接”后，电脑双击运行启动脚本`启动_ADB连接.bat`（或者你根据启动参数自己编写一个）。如果提示没有java，则需要[安装java运行环境](https://www.oracle.com/java/technologies/javase/jdk17-archive-downloads.html)，安装过程不过多阐述，与我的世界安装java环境过程一致。ADB连接方式下，程序首先执行adb转发端口（USB通道），若电脑未授权USB调试，请点击手机上的“允许这台电脑进行调试”。端口转发完成后，启动电脑客户端，客户端先连接控制通道，然后从控制通道获取手机指定的传输通道网卡信息，然后电脑客户端连接到这些传输通道网卡，选择的线路都连接成功后，『传输文件』按钮亮起即可进行文件传输。
+插上数据线并连接 Wi-Fi（需与电脑处在同一局域网内，推荐电脑网线直连路由器）。USB_ADB 需在开发者选项中开启 USB 调试（如无法使用 ADB 可改用 USB 网络共享）。
 
 |                        选择模式与网卡                        |                           电脑连接                           |
 | :----------------------------------------------------------: | :----------------------------------------------------------: |
-| ![Screenshot_2024-10-13-13-21-20-325_top.weixiansen574.hybridfilexfer](Screenshot_2024-10-13-13-21-20-325_top.weixiansen574.hybridfilexfer.jpg) | ![Screenshot_2024-10-13-13-20-59-747_top.weixiansen574.hybridfilexfer](Screenshot_2024-10-13-13-20-59-747_top.weixiansen574.hybridfilexfer.jpg) |
+| ![Screenshot_2024-10-13-13-21-20-325_top.weixiansen574.hybridfilexfer](docs/images/Screenshot_2024-10-13-13-21-20-325_top.weixiansen574.hybridfilexfer.jpg) | ![Screenshot_2024-10-13-13-20-59-747_top.weixiansen574.hybridfilexfer](docs/images/Screenshot_2024-10-13-13-20-59-747_top.weixiansen574.hybridfilexfer.jpg) |
 
-### 电脑客户端连接
+### 电脑命令行模式（向后兼容）
 
-通道分为控制通道与传输通道，控制通道用于通知对方发送或接收文件、列出文件夹、创建文件夹等，传输通道用于传输文件。
+无参数或传入 `-g` / `--gui` 时启动 GUI；传入 `-c` 参数则以纯命令行模式运行：
 
-`-c` 参数指定的是控制通道的连接方式，为`adb`或IP地址，IP地址可填写任意一个手机的网卡IP。
-
-**参数说明**
-
-```
+```text
 Usage: HybirdFileXfer [OPTION]...
 	使用多 I/O 通道（如 USB 和 WiFi）加速从手机到电脑的文件传输。
 
@@ -78,207 +149,94 @@ Mandatory arguments:
 	-d, --dir=DIRECTORY	设置电脑接收目录 (默认: /)
 
 Other options:
+	-g, --gui		启动图形界面
 	-h, --help		显示此帮助信息
 	-v, --version		显示版本信息
-
-Examples:
-	HybirdFileXfer -c adb
-	HybirdFileXfer -c adb -s 2dd16815 -d C:\Users\Downloads
-	HybirdFileXfer -c 192.168.1.114 -d D:\Transfer\Files
-
-Report bugs to: <https://github.com/weixiansen574/HybirdFileXfer/issues>
-
 ```
 
-**完整启动命令示例**
-
-```
-java -jar HybridFileXfer.jar -c adb
+示例：
+```bash
+java -jar HybridFileXfer.jar                  # 启动 GUI 界面
+java -jar HybridFileXfer.jar -c adb           # ADB 命令行连接（支持自动安装/唤起）
 java -jar HybridFileXfer.jar -c adb -s abcd1234
-java -jar HybridFileXfer.jar -c adb -d C:\Users\Administrator\Desktop\
-java -jar HybridFileXfer.jar -c 192.168.1.2
-```
-
-**电脑输出**
-
-```
-adb:5740
-USB_ADB : 5740 端口转发成功！
-正在连接 网卡名：USB_ADB 远程地址：127.0.0.1 绑定地址：null
-正在连接 网卡名：wlan1 远程地址：192.168.8.242 绑定地址：null
-正在连接 网卡名：wlan0 远程地址：192.168.8.146 绑定地址：null
-传输通道已全部连接完成
+java -jar HybridFileXfer.jar -c 192.168.1.2 -d D:\Transfer\Files
 ```
 
 ### 技巧
 
-- 很多手机支持双WIFI加速，用上速度可以再增加！小米手机：WLAN => WLAN助理 => 智能多网加速 => 双WLAN加速，选择第二条不同频段的WIFI，可实现5Ghz+2.4Ghz加速！其他手机自行探索。**连上第二条WIFI后记得刷新下网卡列表**。
-
-- 如果你没有路由器，但电脑有无线网卡，可以手机打开热点给电脑或反过来操作，即可建立电脑与手机之间的无线局域网，进行文件传输
-
-- 如果5Ghz频段WIFI已可以跑满你电脑的千兆网口，你没有2.5G网口，如何通过双WLAN加速来提高传输速度？
-
-  - 如果电脑还有一个无线网卡。电脑打开一个不同频段的热点，然后手机连接电脑的热点作为辅助WLAN。或者手机打开与已连接WIFI不同频段的热点（切勿相同频段，能打开成功但一定会干扰降速！），电脑连接手机开的热点。
-
-  - 如果电脑有两个千兆网卡。方法一是网卡合并，效果最好但是难以操作。方法二：两条网线都插入路由器，此时两张网卡各自一个IP地址。手机开启双WLAN加速，连接两个频段的WIFI。返回软件，此时由于电脑两张网卡都连接着同一上级路由，若系统默认分配，可能双WLAN的流量都走同一张网卡！所以需要在手机上设置『电脑指定网卡IP』使这两条通道各自走独立的电脑网卡。各自填写上对应的电脑网卡IP即可。
+- **双 Wi-Fi 加速**：如小米手机「WLAN -> WLAN助理 -> 双WLAN加速」同时连接 5GHz + 2.4GHz Wi-Fi，连上后刷新网卡列表即可并发加速。
+- **无路由器组网**：可使用手机或电脑无线网卡开启不同频段热点建立直连局域网。
+- **双千兆有线网卡分流**：两条网线接入同一路由时，可在手机端设置『电脑指定网卡IP』将双 WLAN 流量分别绑定到电脑不同网卡 IP。
 
 ## 其他设备
 
-### Linux电脑
+### Linux 电脑
 
-v1.1新增对Linux的支持，下载对应的电脑客户端即可，解压后执行对应命令，例如
-
-```shell
-java -jar HybridFileXfer.jar -c adb
+支持 Linux x86 电脑（可自行放置对应架构的 `adb` 到同级或 `adb/` 目录）：
+```bash
+java -jar HybridFileXfer.jar
 ```
-
-目前仅支持x86 CPU的电脑，虽然Java是跨平台的，但是adb对处理器架构有要求。如果你需要在ARM，RISC-V，龙芯等CPU架构下运行，可以寻找对应处理器架构的adb程序，复制到jar包的同一目录。又或者使用USB网络共享。
 
 ### ArchLinux 通过 AUR 安装
 
-> **重要提示：** 
-> 
-> 本项目的 issue 跟踪器 **仅用于** 讨论项目本身的 Bug 和功能请求。
-> **请不要在这里提交任何与 AUR 打包、`PKGBUILD` 语法、`makepkg` 错误或 AUR 助手相关的问题。** 
-> 如果你遇到 AUR 相关问题，请在 AUR **网页上的包评论区** 或向软件包维护者寻求帮助。
+> **重要提示**：本项目的 issue 跟踪器仅用于讨论项目本身的 Bug 和功能请求，请勿在此提交与 AUR 打包或 `PKGBUILD` 相关的问题。
 
-本项目已在 [Arch Linux 用户仓库 (AUR)](https://aur.archlinux.org/packages/hybridfilexfer-git) 上发布，你可以使用任何你喜欢的 AUR 助手进行安装，例如：
 ```bash
-# 使用 yay
 yay -S hybridfilexfer-git
-
-# 使用 paru
+# 或
 paru -S hybridfilexfer-git
 ```
-安装完成后，你可以通过在终端执行 `HybridFileXfer` 来启动电脑端。
 
-### Mac电脑
+### 安卓手机对传
 
-个人没尝试在Mac电脑上运行，但Java跨平台，ADB也有对应Mac版，可自己折腾。
+手机端主页右上角「连接手机服务端」支持手机对传。如需通过 USB 通道进行手机对传，可将两台手机同时接入电脑后运行 `script/USB-forward.bat`（或 `script/USB-forward_中文.bat` / `script/USB-forward.sh`）完成 `forward` + `reverse` 转发：
 
-### 安卓手机
+![手机对传](docs/images/手机对传.jpg)
 
-可在Termux里运行jar文件，具体教程自行搜索。
+## 手机端双排传输 & 书签功能
 
-当然，不用这么麻烦，**本应用自带对传功能**。
-
-主页右上角，『连接手机服务端』，请确保对方手机所勾选网卡IP可连上，可以是同一局域网WIFI或者是热点，控制器通道任选一个网卡IP即可。
-
-**请注意**，不使用ADB转发请不要勾选网卡`USB_ADB`！
-
-至于手机传手机如何利用USB通道？第一方案是OTG线或双头Type-c线，只不过有以下两个问题
-
-- 若在手机端跑动USB连接的ADB，需要ROOT权限。
-- 使用USB网络共享，安卓手机并不能使用
-
-最终的解决方案是：将两台手机同时插到电脑上，用电脑进行转发。将服务端手机的端口用adb转发（forward）到电脑上，再将电脑上的端口用adb转发回（reverse）客户端手机。
-
-两部手机插到电脑后，运行`USB-forward.bat`脚本（中文版本`USB-forward_中文.bat`），按照提示操作即可。
-
-转发完毕后，即可勾选使用USB_ADB网卡。同时，控制通道也可以选择USB_ADB的本地地址127.0.0.1（不是必须的）
-
-![手机对传](手机对传.jpg)
-
-## 传输
-
-连接成功后，点击传输文件按钮，即可开始选择文件进行传输。
-
-UI是双排文件管理器（照搬的MT管理器）。左边文件列表是当前手机的文件列表，右边为电脑的文件列表。
-
-点击文件夹进入子目录，按手机的返回键，返回当前焦点所在目录的上一级。
-
-长按文件或文件夹，进入选择模式。选择完后，长按任意一个被选中的条目，点击确认对话框的确定即开始传输，选中的文件或文集夹将传输到另一侧的目录里。左往右是传输到电脑，反之就是传输电脑文件到手机。
-
-例如：/sdcard/ > [/sdcard/test/] ==> E:\\transfer\\ > [E:/transfer/test/]
+手机端同样内置双排文件管理器（左手机 / 右电脑）与书签功能，长按条目即可选择并确认传输方向。
 
 |                                                              |                                                              |
 | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| ![Screenshot_2024-10-13-13-59-51-358_top.weixiansen574.hybridfilexfer](Screenshot_2024-10-13-13-59-51-358_top.weixiansen574.hybridfilexfer.jpg) | ![Screenshot_2024-10-13-14-00-12-221_top.weixiansen574.hybridfilexfer](Screenshot_2024-10-13-14-00-12-221_top.weixiansen574.hybridfilexfer.jpg) |
-
-
-传输完毕后，点击右上角“←”退出文件列表，点击停止服务器以正常断开与电脑的连接。
-
-## 关于进度条
-
-计算进度是一件比较耗费时间的事情，尤其是遇到许多小文件的时候，计算会非常耗时。例如截图文件夹，计算所消耗的时间就占了总时间的1/3！参照fastcopy的存在。所以没有实现进度条。
-
-## 书签
-
-v1.2.0新增书签功能。
-
-### 添加书签
-
-点击右上角菜单，添加书签。有两个书签列表，一个是**手机**，一个是**电脑**。若当前焦点是本地文件夹，确认后书签将添加至本地文件夹书签列表，若当前焦点是电脑文件夹，确认后书签将添加至电脑文件夹书签列表。
-
-### 跳转书签
-
-点击右上角菜单，书签列表。点击要跳转的书签即可跳转至目标目录。
+| ![Screenshot_2024-10-13-13-59-51-358_top.weixiansen574.hybridfilexfer](docs/images/Screenshot_2024-10-13-13-59-51-358_top.weixiansen574.hybridfilexfer.jpg) | ![Screenshot_2024-10-13-14-00-12-221_top.weixiansen574.hybridfilexfer](docs/images/Screenshot_2024-10-13-14-00-12-221_top.weixiansen574.hybridfilexfer.jpg) |
 
 | 右上角菜单                                                   | 添加书签                                                     | 书签列表                                                     |
 | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| ![Screenshot_2024-10-13-14-16-19-518_top.weixiansen574.hybridfilexfer](Screenshot_2024-10-13-14-16-19-518_top.weixiansen574.hybridfilexfer.jpg) | ![Screenshot_2024-10-13-14-16-22-997_top.weixiansen574.hybridfilexfer](Screenshot_2024-10-13-14-16-22-997_top.weixiansen574.hybridfilexfer.jpg) | ![Screenshot_2024-10-13-14-20-12-558_top.weixiansen574.hybridfilexfer](Screenshot_2024-10-13-14-20-12-558_top.weixiansen574.hybridfilexfer.jpg) |
+| ![Screenshot_2024-10-13-14-16-19-518_top.weixiansen574.hybridfilexfer](docs/images/Screenshot_2024-10-13-14-16-19-518_top.weixiansen574.hybridfilexfer.jpg) | ![Screenshot_2024-10-13-14-16-22-997_top.weixiansen574.hybridfilexfer](docs/images/Screenshot_2024-10-13-14-16-22-997_top.weixiansen574.hybridfilexfer.jpg) | ![Screenshot_2024-10-13-14-20-12-558_top.weixiansen574.hybridfilexfer](docs/images/Screenshot_2024-10-13-14-20-12-558_top.weixiansen574.hybridfilexfer.jpg) |
 
-*演示中的~/Android/data/……目录需要root访问（安卓11以上）*
+*演示中的 `~/Android/data/……` 目录需要 ROOT 访问（Android 11 以上）*
 
-
+---
 
 # 原理
 
-将文件传给对方，发送方有一个读文件线程和多个网络发送线程，接收方有一个写文件线程和多个网络接收线程。首先由文件读取线程将文件读取到1MB的文件块中，再将块存到队列里，接着继续读到取下一个块。与此同时有多个传输线程同时向队列里取文件分块，然后向网络发送。接收端这里，多个接收线程都有它自己的队列，将接收的文件块插入队尾，与此同时，文件写入线程，获取所有队列队头索引值最小的一个文件块，将其写入硬盘。由于所有队列中，文件块都遵循从小到大的顺序（这就比如你将一组从小到大的数字，按顺序取出，再放到不同的新数组中，这些新的数组里的数字都遵循从小到大的顺序），这样取出来的文件块，索引就是连续的。若网速比硬盘写入速度快时，写入是顺序的，提升机械硬盘这种设备的性能。若网速比硬盘写入速度慢时，由于一接收到块就立刻被写到硬盘里了，写入就是随机的。
+发送方有一个读文件线程和多个网络发送线程，接收方有一个写文件线程和多个网络接收线程。文件读取线程将文件切分为 1MB 分块放入队列，多个传输线程并发取块通过各自网卡发送；接收端各通道将接收到的块写入各自队列，写入线程按递增块索引顺序合并落盘。
 
-具体请查看源码
+---
 
 # 魔法
 
 禁止以任何形式在飞机杯社区（酷安）分享本软件，否则后果自负！
 
-![酷安真正的logo](飞机杯社区（迫真）.svg)
+![酷安真正的logo](docs/images/飞机杯社区（迫真）.svg)
 
-![IMG_20241125_235527](IMG_20241125_235527.jpg)
+![IMG_20241125_235527](docs/images/IMG_20241125_235527.jpg)
 
-酷安斐济杯文章来源[https://mp.weixin.qq.com/s/gt8DiwC3kWmyzjLCze1TRg](https://mp.weixin.qq.com/s/gt8DiwC3kWmyzjLCze1TRg)
+酷安斐济杯文章来源：[https://mp.weixin.qq.com/s/gt8DiwC3kWmyzjLCze1TRg](https://mp.weixin.qq.com/s/gt8DiwC3kWmyzjLCze1TRg)
 
 # 赞助
 
-前赞助计划[2.5G-WIFI6 GL-MT6000 路由器](https://m.tb.cn/h.gcb0Q6flYgnOqrX?tk=ubRnWtrez83)，已通过大家的赞助+自己的费用购买到，谢谢大家的赞助！
+喜欢原项目可以支持原作者：[查看赞助名单](./赞助名单.md)
 
-喜欢本软件可以赞助支持！
-
-请备注“赞助双轨快传-[你的github ID]”。所有赞助名单都将公布！
-
-若你想匿名赞助，请填写备注`赞助双轨快传`但不备注你的信息，**否则我无法判断收款码收款意图！将不会纳入赞助名单！**
-
-[查看赞助名单](./赞助名单.md)
-
-![1706328825823](1706328825823.jpg)
-
-
+![1706328825823](docs/images/1706328825823.jpg)
 
 ## 许可证
 
-本项目使用的JDK来源于 **Dragonwell JDK**，该部分代码受到 **GNU General Public License version 2 (GPL-2.0)**，并且附加 **Classpath Exception** 的保护。
-
-**Dragonwell JDK** 的许可证原文请参见 [Dragonwell JDK License](https://github.com/dragonwell-project/dragonwell21/blob/master/LICENSE)。
+本项目使用的 JDK 来源于 **Dragonwell JDK**，该部分代码受到 **GNU General Public License version 2 (GPL-2.0)**，并且附加 **Classpath Exception** 的保护。
 
 本项目整体使用 **GNU General Public License version 3 (GPL-3.0)**，许可证文件可以在 [LICENSE](./LICENSE.txt) 文件中找到。
-
-### Dragonwell JDK License
-
-**Dragonwell JDK** 的代码基于 **GPL-2.0** 发布，并附有 **Classpath Exception**。这些条款允许您将该库与其他独立的模块链接，以创建和分发符合其他许可证要求的可执行文件。
-
-特别说明：
-- 如果你将本项目进行分发，务必保留 **Dragonwell JDK** 的版权声明和许可证原文。
-- 本项目中的其他部分基于 **GPL-3.0**，这意味着任何对本项目的修改和分发必须符合 GPL-3.0 的条款。
-
-## 声明
-
-任何人都可自由提交PR，只要你的代码对该项目有帮助！
-
-欢迎会编写程序的你提交代码为此项目做贡献，而不是只会在Issues里提一些稀奇古怪的建议。
-
-PR列表个人头像表达含义属于他们的自由。与本项目主无关！
 
 ## Star History
 
 [![Star History Chart](https://star-history.dera.page/svg?repos=weixiansen574/HybridFileXfer&type=Date)](https://star-history.dera.page/#weixiansen574/HybridFileXfer&Date)
-

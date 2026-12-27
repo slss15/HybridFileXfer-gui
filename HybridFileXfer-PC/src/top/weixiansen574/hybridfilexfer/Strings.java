@@ -9,10 +9,10 @@ import java.util.*;
 public class Strings {
 
     private static final ResourceBundle messages;
+    private static final ResourceBundle fallbackMessages;
 
     static {
-        //由于Java读取properties文件用的是ISO-8859-1编码，这里加个Control让它用UTF-8编码来读
-        messages = ResourceBundle.getBundle("messages", Locale.getDefault(), new ResourceBundle.Control() {
+        ResourceBundle.Control utf8Control = new ResourceBundle.Control() {
             @Override
             public ResourceBundle newBundle(String baseName, Locale locale, String format, ClassLoader loader, boolean reload)
                     throws IOException {
@@ -27,11 +27,17 @@ public class Strings {
                     }
                 }
             }
-        });
+        };
+        //由于Java读取properties文件用的是ISO-8859-1编码，这里加个Control让它用UTF-8编码来读
+        messages = ResourceBundle.getBundle("messages", Locale.getDefault(), utf8Control);
+        fallbackMessages = ResourceBundle.getBundle("messages", Locale.ENGLISH, utf8Control);
     }
 
     public static String get(String key) {
-        return messages.getString(key);
+        if (messages.containsKey(key)) {
+            return messages.getString(key);
+        }
+        return fallbackMessages.getString(key);
     }
 
     public static String get(String key, Object... args) {

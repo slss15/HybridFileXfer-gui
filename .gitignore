@@ -1,0 +1,8 @@
+# Compiled class intermediates & packaging scratch
+HybridFileXfer-PC/out/production/
+HybridFileXfer-PC/out/artifacts/HybridFileXfer_jar/
+HybridFileXfer-PC/out/jpackage-input/
+HybridFileXfer-PC/dist/
+*.err
+*.tmp
+.DS_Store

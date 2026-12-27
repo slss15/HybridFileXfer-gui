@@ -15,12 +15,17 @@ import top.weixiansen574.nio.DataByteChannel;
 
 public abstract class HFXService {
     public static final String CLIENT_HEADER = "HFXC";
-    public static final int VERSION_CODE = 300;
+    public static final int VERSION_CODE = 301;
     protected final LinkedBlockingDeque<ByteBuffer> buffers = new LinkedBlockingDeque<>();
+    protected final Object transferLock = new Object();
     protected DataByteChannel ctChannel;
     protected List<TransferConnection> connections;
 
-    protected boolean sendFiles(List<RemoteFile> fileList,Directory localDir, Directory remoteDir, TransferFileCallback callback) throws IOException {
+    protected boolean sendFiles(List<RemoteFile> fileList, Directory localDir, Directory remoteDir, TransferFileCallback callback) throws IOException {
+        return sendFiles(this.ctChannel, fileList, localDir, remoteDir, callback);
+    }
+
+    protected boolean sendFiles(DataByteChannel controlChannel, List<RemoteFile> fileList, Directory localDir, Directory remoteDir, TransferFileCallback callback) throws IOException {
         ReadFileCall readFileCall = createReadFileCall(buffers, fileList, localDir, remoteDir, connections.size());
         FutureTask<Void> readFileTask = new FutureTask<>(readFileCall);
         Thread readThread = new Thread(readFileTask);
@@ -44,7 +49,7 @@ public abstract class HFXService {
         boolean complete;
         try {
             //等待客户端接收成功或者写入到硬盘时发生IO错误
-            complete = ctChannel.readBoolean();
+            complete = controlChannel.readBoolean();
         } catch (IOException e) {
             speedMonitorThread.cancel();
             callback.onIncomplete();
@@ -53,7 +58,7 @@ public abstract class HFXService {
         speedMonitorThread.cancel();
 
         if (!complete) {
-            String errMsg = ctChannel.readUTF();
+            String errMsg = controlChannel.readUTF();
             callback.onWriteFileError(errMsg);
             readFileCall.shutdownByWriteError();
             return true;
@@ -75,12 +80,12 @@ public abstract class HFXService {
 
         try {
             readFileTask.get();
-            ctChannel.writeBoolean(true);
+            controlChannel.writeBoolean(true);
         } catch (ExecutionException | InterruptedException e) {
             Throwable cause = e.getCause();
             String ex = cause != null ? cause.toString() : e.toString();
-            ctChannel.writeBoolean(false);
-            ctChannel.writeUTF(ex);
+            controlChannel.writeBoolean(false);
+            controlChannel.writeUTF(ex);
             callback.onReadFileError(ex);
             return true;
         }
@@ -90,6 +95,10 @@ public abstract class HFXService {
     }
 
     protected boolean receiveFiles(TransferFileCallback callback) throws IOException {
+        return receiveFiles(this.ctChannel, callback);
+    }
+
+    protected boolean receiveFiles(DataByteChannel controlChannel, TransferFileCallback callback) throws IOException {
         WriteFileCall writeFileCall = createWriteFileCall(buffers, connections.size());
         long startTime = System.currentTimeMillis();
 
@@ -115,9 +124,9 @@ public abstract class HFXService {
         } catch (InterruptedException | ExecutionException e) {
             speedMonitorThread.cancel();
             Throwable cause = e.getCause();
-            ctChannel.writeBoolean(false);
+            controlChannel.writeBoolean(false);
             String ex = cause != null ? cause.toString() : e.toString();
-            ctChannel.writeUTF(ex);
+            controlChannel.writeUTF(ex);
             callback.onWriteFileError(ex);
             return true;
         }
@@ -128,21 +137,21 @@ public abstract class HFXService {
             } catch (InterruptedException | ExecutionException e) {
                 speedMonitorThread.cancel();
                 //此时没有连同控制器通道一起断掉，要通知对方，写线程没问题（对方的传输线程通道已出问题）
-                ctChannel.writeBoolean(true);
+                controlChannel.writeBoolean(true);
                 callback.onIncomplete();
                 return false;
             }
         }
         speedMonitorThread.cancel();
-        ctChannel.writeBoolean(true);
-        if (ctChannel.readBoolean()) {
+        controlChannel.writeBoolean(true);
+        if (controlChannel.readBoolean()) {
             long totalDownloadTraffic = 0;
             for (TransferConnection connection : connections) {
                 totalDownloadTraffic += connection.resetTotalTrafficInfo().downloadTraffic;
             }
             callback.onComplete(false,totalDownloadTraffic, System.currentTimeMillis() - startTime);
         } else {
-            callback.onReadFileError(ctChannel.readUTF());
+            callback.onReadFileError(controlChannel.readUTF());
         }
         return true;
     }

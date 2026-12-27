@@ -52,12 +52,14 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
     public static final int REQUEST_CODE_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION = 1;
     public static final int REQUEST_CODE_TRANSFER = 2;
     public static final int RESULT_CODE_SERVER_DISCONNECT = 1;
+    public static final String EXTRA_AUTO_START = "auto_start";
     private NetCardsAdapter netCardsAdapter;
     private Spinner spinnerMode;
     Button startServerBtn;
     Button toTransfer;
     Context context;
     private boolean isShizuku = false;
+    private boolean pendingAutoStart = false;
     private HFXServer server;
     private Config config;
 
@@ -100,6 +102,44 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
 
             }
         });
+
+        handleAutoStartIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAutoStartIntent(intent);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingAutoStart && server == null && hasStoragePermission()) {
+            startServerBtn.post(this::tryAutoStartServer);
+        }
+    }
+
+    private void handleAutoStartIntent(Intent intent) {
+        if (intent != null && intent.getBooleanExtra(EXTRA_AUTO_START, false)) {
+            intent.removeExtra(EXTRA_AUTO_START);
+            if (server == null) {
+                pendingAutoStart = true;
+                startServerBtn.post(this::tryAutoStartServer);
+            }
+        }
+    }
+
+    private void tryAutoStartServer() {
+        if (!pendingAutoStart || server != null || isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (!startServerBtn.isEnabled()) {
+            pendingAutoStart = false;
+            return;
+        }
+        startServer();
     }
 
     @Override
@@ -149,10 +189,12 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
             isShizuku = false;
         } else {
             if (checkShizukuOrReq(spinnerMode.getSelectedItemPosition())) {
+                pendingAutoStart = false;
                 return;
             }
             isShizuku = true;
         }
+        pendingAutoStart = false;
         bindAndStartService();
     }
 
@@ -246,33 +288,31 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         System.out.println("onServiceDisconnected");
     }
 
-    private boolean checkPermissionOrRequest() {
+    private boolean hasStoragePermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // 检查是否有所有文件访问权限
-            if (Environment.isExternalStorageManager()) {
-                // 已经获得文件访问权限
-                return false;
-            } else {
-                // 请求文件访问权限
-                Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
-                //添加包名，不然要在设置中翻列表
-                intent.setData(Uri.parse("package:" + context.getPackageName()));
-                startActivityForResult(intent, REQUEST_CODE_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
-                return true;
-            }
+            return Environment.isExternalStorageManager();
         } else {
-            // 检查是否有存储权限
-            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
-                // 已经获得存储权限
-                return false;
-            } else {
-                // 请求存储权限
-                ActivityCompat.requestPermissions(this, new String[]{
-                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                        Manifest.permission.READ_EXTERNAL_STORAGE}, 0);
-                return true;
-            }
+            return ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
         }
+    }
+
+    private boolean checkPermissionOrRequest() {
+        if (hasStoragePermission()) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // 请求文件访问权限
+            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+            //添加包名，不然要在设置中翻列表
+            intent.setData(Uri.parse("package:" + context.getPackageName()));
+            startActivityForResult(intent, REQUEST_CODE_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+        } else {
+            // 请求存储权限
+            ActivityCompat.requestPermissions(this, new String[]{
+                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    Manifest.permission.READ_EXTERNAL_STORAGE}, 0);
+        }
+        return true;
     }
 
     @Override

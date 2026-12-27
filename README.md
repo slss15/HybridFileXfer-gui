@@ -21,8 +21,11 @@
    - 自动检测在线 ADB 设备并读取设备名称。
    - **自动安装/升级 APK**：若手机未安装多轨快传（或版本低于当前协议版本 `301`），自动使用指定或探测到的 `.apk` 执行 `adb install -r -g`，并尝试自动授予 `MANAGE_EXTERNAL_STORAGE` 存储权限。
    - **自动唤起并启动服务**：通过 ADB 启动手机端 `MainActivity`（携带 `auto_start=true`）自动点击启动服务，完成 `5740` 端口转发后自动轮询重连直到就绪。
-4. **局域网 UDP 自动发现**
-   - 手机端等待连接时在 UDP `5741` 端口响应局域网探测，电脑端在「局域网直连」模式下点击 **「扫描局域网」** 即可列出在线手机设备并点选填入 IP。
+4. **局域网自动发现与扫码直连（兼容 App 与无 App 浏览器）**
+   - **UDP 自动发现**：手机端等待连接时在 UDP `5741` 端口响应局域网探测，电脑端在「局域网直连」模式下点击 **「扫描局域网」** 即可列出在线手机设备并点选填入 IP。
+   - **二维码直连（双兼容）**：电脑端在「局域网直连」模式下自动生成局域网二维码并启动内置 HTTP 网页服务（`5742` 端口）：
+     - **手机无 App**：使用微信/系统相机/任意手机浏览器扫码后，可直接打开网页端上传手机文件到电脑、浏览与下载电脑端文件，或一键下载安装 Android APK。
+     - **手机有 App**：在扫码打开的网页中点击「已安装 App？点此一键唤起并多轨连接」（`hybridfilexfer://connect`），手机端会自动开启服务并回传 IP 给电脑端，电脑端随之自动建立 `301` 多通道连接。
 5. **多通道容错与实时遥测**
    - 辅助传输通道连接超时（3 秒）或失败时自动跳过并提示容错保护，只要至少一条通道连通即可继续高速传输。
    - 实时展示**合并总速率**、**峰值速率**、**本次累计传输量**、**各通道上传/下载速率与负载占比**、**单文件传输进度**以及按「全部 / ADB 与连接 / 文件传输」分类过滤的运行日志。
@@ -97,6 +100,15 @@ cd HybridFileXfer-Android
 .\gradlew.bat assembleDebug
 ```
 编译生成的 `HybridFileXfer-Android/app/build/outputs/apk/debug/app-debug.apk` 会被电脑端自动识别用于 ADB 安装与升级。
+
+### 3. GitHub Actions 云端自动打包
+
+仓库内置 `.github/workflows/build.yml`，每次推送到 `main` 分支或手动触发时，云端会自动并行构建并产出以下构建物（Artifacts）：
+- `android-apk`：Android Debug / Release APK
+- `pc-windows`：`HybridFileXfer-PC-Windows-Portable.zip`（含 JAR / 启动器 / `adb/`）与 `HybridFileXfer-PC-Windows-Standalone.zip`（`jpackage` 免 Java 独立运行版）
+- `pc-linux`：`HybridFileXfer-PC-Linux-x64.tar.gz`
+
+推送 `v*` 标签（如 `git tag v3.1.0 && git push fork v3.1.0`）还会自动创建 **GitHub Release** 并附上全平台安装包。
 
 ---
 

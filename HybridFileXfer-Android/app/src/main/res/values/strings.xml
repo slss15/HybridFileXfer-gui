@@ -140,4 +140,11 @@
     <string name="controller_channel_ip">Controller channel IP</string>
     <string name="any_connectable_network_card_ip">Any connectable network card IP</string>
     <string name="home_dir">Home directory</string>
+    <string name="lb_brand_title">LinkBridge · MultiTrack</string>
+    <string name="lb_brand_subtitle">USB_ADB + Multi-WiFi · Port 5740</string>
+    <string name="lb_version_badge">v3.1</string>
+    <string name="lb_status_idle">Idle · Ready to start</string>
+    <string name="lb_status_waiting">Listening · Waiting for PC (UDP 5741)</string>
+    <string name="lb_status_connected">Connected · Ready to transfer</string>
+    <string name="lb_net_cards_title">Transfer Channels</string>
 </resources>

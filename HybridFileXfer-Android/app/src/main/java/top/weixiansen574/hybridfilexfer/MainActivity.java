@@ -24,6 +24,7 @@ import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -35,7 +36,10 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.SocketException;
+import java.net.URL;
+import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.util.List;
 
@@ -57,9 +61,12 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
     private Spinner spinnerMode;
     Button startServerBtn;
     Button toTransfer;
+    TextView txvServerStatus;
     Context context;
     private boolean isShizuku = false;
     private boolean pendingAutoStart = false;
+    private String pendingCallbackPcIp = null;
+    private int pendingCallbackHttpPort = 5742;
     private HFXServer server;
     private Config config;
 
@@ -73,6 +80,7 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
         startServerBtn.setOnClickListener(this);
         toTransfer = findViewById(R.id.to_transfer);
         toTransfer.setOnClickListener(this);
+        txvServerStatus = findViewById(R.id.txv_server_status);
         spinnerMode = findViewById(R.id.spinner_mode);
         findViewById(R.id.refresh).setOnClickListener(this);
 
@@ -122,13 +130,57 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
     }
 
     private void handleAutoStartIntent(Intent intent) {
-        if (intent != null && intent.getBooleanExtra(EXTRA_AUTO_START, false)) {
+        if (intent == null) {
+            return;
+        }
+        boolean autoStart = intent.getBooleanExtra(EXTRA_AUTO_START, false);
+        Uri data = intent.getData();
+        if (data != null && "hybridfilexfer".equals(data.getScheme()) && "connect".equals(data.getHost())) {
+            String pcIp = data.getQueryParameter("pc");
+            String httpPortStr = data.getQueryParameter("http");
+            if (!TextUtils.isEmpty(pcIp)) {
+                pendingCallbackPcIp = pcIp;
+                if (!TextUtils.isEmpty(httpPortStr)) {
+                    try {
+                        pendingCallbackHttpPort = Integer.parseInt(httpPortStr);
+                    } catch (NumberFormatException ignored) {
+                        pendingCallbackHttpPort = 5742;
+                    }
+                }
+                autoStart = true;
+            }
+        }
+        if (autoStart) {
             intent.removeExtra(EXTRA_AUTO_START);
             if (server == null) {
                 pendingAutoStart = true;
                 startServerBtn.post(this::tryAutoStartServer);
+            } else {
+                notifyPcAppReadyIfPending();
             }
         }
+    }
+
+    private void notifyPcAppReadyIfPending() {
+        final String pcIp = pendingCallbackPcIp;
+        final int httpPort = pendingCallbackHttpPort;
+        if (TextUtils.isEmpty(pcIp)) {
+            return;
+        }
+        pendingCallbackPcIp = null;
+        new Thread(() -> {
+            try {
+                String name = URLEncoder.encode((Build.MANUFACTURER + " " + Build.MODEL).trim(), "UTF-8");
+                URL url = new URL("http://" + pcIp + ":" + httpPort + "/api/app-ready?port="
+                        + config.getServerPort() + "&name=" + name);
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(3000);
+                conn.setReadTimeout(3000);
+                conn.getResponseCode();
+                conn.disconnect();
+            } catch (Exception ignored) {
+            }
+        }, "NotifyPcReady").start();
     }
 
     private void tryAutoStartServer() {
@@ -229,16 +281,21 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
                 netCardsAdapter.setEnableModify(true);
                 startServerBtn.setEnabled(true);
                 startServerBtn.setText(R.string.qi_dong_fu_wu_qi_bing_deng_dai_lian_jie);
+                startServerBtn.setBackgroundResource(R.drawable.bg_toon_btn_primary);
+                updateServerStatusUI(R.string.lb_status_idle, R.drawable.bg_toon_pill_butter);
                 server = null;
             }
 
             @Override
             public void onStatedServer() {
                 startServerBtn.setEnabled(true);
+                startServerBtn.setBackgroundResource(R.drawable.bg_toon_btn_danger);
+                updateServerStatusUI(R.string.lb_status_waiting, R.drawable.bg_toon_pill_sky);
                 Toast.makeText(context, R.string.fu_wu_yi_qi_dong, Toast.LENGTH_SHORT).show();
                 for (ServerNetInterface selectedInterface : netCardsAdapter.getSelectedInterfaces()) {
                     netCardsAdapter.changeItemState(selectedInterface.name, getString(R.string.deng_dai_lian_jie));
                 }
+                notifyPcAppReadyIfPending();
             }
 
             @Override
@@ -271,6 +328,8 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
                 HFXServer.instance = server;
                 //TODO 国际化
                 startServerBtn.setText(R.string.duan_kai_lian_jie);
+                startServerBtn.setBackgroundResource(R.drawable.bg_toon_btn_danger);
+                updateServerStatusUI(R.string.lb_status_connected, R.drawable.bg_toon_pill_mint);
             }
 
             @Override
@@ -514,10 +573,19 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
                 .show();
     }
 
+    private void updateServerStatusUI(int textResId, int bgResId) {
+        if (txvServerStatus != null) {
+            txvServerStatus.setText(textResId);
+            txvServerStatus.setBackgroundResource(bgResId);
+        }
+    }
+
     private void changeToStartState() {
         netCardsAdapter.setEnableModify(true);
         startServerBtn.setEnabled(true);
         startServerBtn.setText(R.string.qi_dong_fu_wu_qi_bing_deng_dai_lian_jie);
+        startServerBtn.setBackgroundResource(R.drawable.bg_toon_btn_primary);
+        updateServerStatusUI(R.string.lb_status_idle, R.drawable.bg_toon_pill_butter);
         server = null;
         unbindService();
     }
@@ -537,6 +605,8 @@ public class MainActivity extends AppCompatActivity implements View.OnClickListe
                     netCardsAdapter.setEnableModify(true);
                     toTransfer.setEnabled(false);
                     startServerBtn.setText(R.string.qi_dong_fu_wu_qi_bing_deng_dai_lian_jie);
+                    startServerBtn.setBackgroundResource(R.drawable.bg_toon_btn_primary);
+                    updateServerStatusUI(R.string.lb_status_idle, R.drawable.bg_toon_pill_butter);
                     startServerBtn.setEnabled(true);
                     HFXServer.instance = null;
                     server = null;

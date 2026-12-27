@@ -1,131 +1,153 @@
-name: 'Build'
+name: 'Build & Package'
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - '**'
+      - 'main'
+      - 'master'
     tags:
-      - '**'
+      - 'v*'
   pull_request:
-  merge_group:
+
+permissions:
+  contents: write
 
 jobs:
-  build:
+  build-android:
+    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
-      - name: 'Checkout'
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          repository: '${{ github.repository }}'
-          ref: '${{ github.ref }}'
-          submodules: 'recursive'
-          fetch-depth: 0
 
-      - name: 'Setup Java'
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
-          java-version: 21
-      - name: 'Setup Gradle'
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: 'Setup Android SDK'
+
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          log-accepted-android-sdk-licenses: false
-          packages: 'tools platform-tools cmake;3.10.2.4988404'
+          packages: 'platforms;android-34 build-tools;34.0.0 ndk;25.1.8937393 cmake;3.22.1'
 
-      - name: 'Build with Gradle'
-        working-directory: 'HybridFileXfer-Android'
+      - name: Build Debug & Release APKs
+        working-directory: HybridFileXfer-Android
         run: |
-          sudo chmod -R -- 0755 .
-          sudo "$(command -v bash || command -v sh)" -- ./gradlew build
+          chmod +x gradlew
+          ./gradlew assembleDebug assembleRelease
 
-      - name: 'Upload release apk'
-        if: '${{ success() }}'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 'release-apk'
-          path: '**/build/outputs/apk/release'
-          compression-level: 9
-          include-hidden-files: true
-      - name: 'Upload debug apk'
-        if: '${{ success() }}'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 'debug-apk'
-          path: '**/build/outputs/apk/debug'
-          compression-level: 9
-          include-hidden-files: true
-      - name: 'Upload mapping files'
-        if: '${{ success() }}'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 'mappings'
-          path: '**/build/outputs/mapping'
-          compression-level: 9
-          include-hidden-files: true
-
-      - name: '[DEBUG] 安装依赖命令'
-        if: '${{ ! cancelled() }}'
+      - name: Rename APKs for distribution
         shell: bash
         run: |
-          sudo apt-get install -y jq
-          sudo apt-get install -y tar
-      - name: '[DEBUG] 打印环境信息'
-        if: '${{ ! cancelled() }}'
-        env:
-          debug_context_github: '${{ toJson(github) }}'
-          debug_context_env: '${{ toJson(env) }}'
-          debug_context_vars: '${{ toJson(vars) }}'
-          debug_context_job: '${{ toJson(job) }}'
-          debug_context_steps: '${{ toJson(steps) }}'
-          debug_context_runner: '${{ toJson(runner) }}'
-          debug_context_secrets: '${{ toJson(secrets) }}'
-          debug_context_strategy: '${{ toJson(strategy) }}'
-          debug_context_matrix: '${{ toJson(matrix) }}'
-          debug_context_needs: '${{ toJson(needs) }}'
-          debug_context_inputs: '${{ toJson(inputs) }}'
-        shell: bash
-        run: |
-          eval "uname -a; id; sudo id; set"
-          (
-            printf %s '{'
-            printf '"%s":%s' github "${debug_context_github:-"{}"},"
-            printf '"%s":%s' env "${debug_context_env:-"{}"},"
-            printf '"%s":%s' vars "${debug_context_vars:-"{}"},"
-            printf '"%s":%s' job "${debug_context_job:-"{}"},"
-            printf '"%s":%s' steps "${debug_context_steps:-"{}"},"
-            printf '"%s":%s' runner "${debug_context_runner:-"{}"},"
-            printf '"%s":%s' secrets "${debug_context_secrets:-"{}"},"
-            printf '"%s":%s' strategy "${debug_context_strategy:-"{}"},"
-            printf '"%s":%s' matrix "${debug_context_matrix:-"{}"},"
-            printf '"%s":%s' needs "${debug_context_needs:-"{}"},"
-            printf '"%s":%s' inputs "${debug_context_inputs:-"{}"}"
-            printf %s '}'
-          ) | jq -M -S --indent 3
-      - name: '[DEBUG] 打包构建目录'
-        if: '${{ ! cancelled() }}'
-        shell: bash
-        run: |
-          eval "set -x"
-          name="build-caches-${GITHUB_REPOSITORY_OWNER_ID}-${GITHUB_REPOSITORY_ID}-${GITHUB_SHA}" && path="${RUNNER_TEMP}" && base="${path}/${name}"
-          if sudo tar -v -h -c -f "${base}.tar" -- "${RUNNER_WORKSPACE}" 1>/dev/null || tar -v -t -f "${base}.tar" 1>/dev/null; then
-            if sudo "$(command -v bash || command -v sh)" -c 'cat -- "${1}.tar" | gzip -c -9 1>"${1}.tgz"' - "${base}"; then
-              path="${base}.tgz" && du -c -h -s -- "${path}"
-            else
-              exit "${?}"
-            fi
-          else
-            exit "${?}"
+          mkdir -p dist-android
+          cp HybridFileXfer-Android/app/build/outputs/apk/debug/app-debug.apk dist-android/HybridFileXfer-Android-debug.apk
+          if [ -f HybridFileXfer-Android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            cp HybridFileXfer-Android/app/build/outputs/apk/release/app-release-unsigned.apk dist-android/HybridFileXfer-Android-release-unsigned.apk
+          elif [ -f HybridFileXfer-Android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp HybridFileXfer-Android/app/build/outputs/apk/release/app-release.apk dist-android/HybridFileXfer-Android-release.apk
           fi
-          printf '%s=%s\n' artifact_buildCachesName "${name}" 1>>"${GITHUB_ENV}"
-          printf '%s=%s\n' artifact_buildCachesPath "${path}" 1>>"${GITHUB_ENV}"
-      - name: '[DEBUG] 上传打包附件'
-        if: '${{ ! cancelled() }}'
-        uses: 'actions/upload-artifact@v4'
+
+      - name: Upload Android APKs
+        uses: actions/upload-artifact@v4
         with:
-          name: '${{ env.artifact_buildCachesName }}'
-          path: '${{ env.artifact_buildCachesPath }}'
-          compression-level: 0
-          include-hidden-files: true
+          name: android-apk
+          path: dist-android/*.apk
+
+  build-pc-windows:
+    name: Build PC (Windows JAR & Standalone)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Resolve JetBrains annotations jar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.gradle\caches\modules-2\files-2.1\org.jetbrains\annotations\24.0.1\1" | Out-Null
+          Invoke-WebRequest -Uri "https://repo1.maven.org/maven2/org/jetbrains/annotations/24.0.1/annotations-24.0.1.jar" -OutFile "$env:USERPROFILE\.gradle\caches\modules-2\files-2.1\org.jetbrains\annotations\24.0.1\1\annotations-24.0.1.jar"
+
+      - name: Build JAR & jpackage Standalone App
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File HybridFileXfer-PC\build.ps1 -PackageApp
+
+      - name: Package Portable & Standalone ZIPs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-win, stage-portable | Out-Null
+          Copy-Item HybridFileXfer-PC\HybridFileXfer.jar stage-portable\
+          Copy-Item HybridFileXfer-PC\HybridFileXferLauncher.exe stage-portable\
+          Copy-Item HybridFileXfer-PC\start-gui.bat stage-portable\
+          Copy-Item HybridFileXfer-PC\adb stage-portable\adb -Recurse
+          Compress-Archive -Path stage-portable\* -DestinationPath dist-win\HybridFileXfer-PC-Windows-Portable.zip -Force
+          Compress-Archive -Path HybridFileXfer-PC\dist\HybridFileXfer\* -DestinationPath dist-win\HybridFileXfer-PC-Windows-Standalone.zip -Force
+
+      - name: Upload Windows Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc-windows
+          path: dist-win/*.zip
+
+  build-pc-linux:
+    name: Build PC (Linux JAR)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build JAR & Package Linux Archive
+        shell: bash
+        run: |
+          mkdir -p /tmp/deps HybridFileXfer-PC/out/production/HybridFileXfer-PC dist-linux/HybridFileXfer-Linux
+          curl -sSL https://repo1.maven.org/maven2/org/jetbrains/annotations/24.0.1/annotations-24.0.1.jar -o /tmp/deps/annotations-24.0.1.jar
+          find HybridFileXfer-PC/src -name "*.java" > /tmp/sources.txt
+          javac --release 8 -encoding UTF-8 -cp /tmp/deps/annotations-24.0.1.jar -d HybridFileXfer-PC/out/production/HybridFileXfer-PC @/tmp/sources.txt
+          cp HybridFileXfer-PC/src/messages_*.properties HybridFileXfer-PC/out/production/HybridFileXfer-PC/
+          cp -r HybridFileXfer-PC/src/assets HybridFileXfer-PC/out/production/HybridFileXfer-PC/
+          jar cfm dist-linux/HybridFileXfer-Linux/HybridFileXfer.jar HybridFileXfer-PC/src/META-INF/MANIFEST.MF -C HybridFileXfer-PC/out/production/HybridFileXfer-PC .
+          cp HybridFileXfer-PC/HybridFileXferLauncher-linux-x64 dist-linux/HybridFileXfer-Linux/
+          chmod +x dist-linux/HybridFileXfer-Linux/HybridFileXferLauncher-linux-x64
+          tar -czf dist-linux/HybridFileXfer-PC-Linux-x64.tar.gz -C dist-linux HybridFileXfer-Linux
+
+      - name: Upload Linux Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pc-linux
+          path: dist-linux/HybridFileXfer-PC-Linux-x64.tar.gz
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-android, build-pc-windows, build-pc-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/android-apk/*.apk
+            release-assets/pc-windows/*.zip
+            release-assets/pc-linux/*.tar.gz

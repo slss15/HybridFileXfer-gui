@@ -2,9 +2,29 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="primary">#212121</color>
+    <color name="primary">#1E1B2E</color>
     <color name="blue_background_dark">#1E88E5</color>
-    <color name="blue_background_light">#E3F2FD</color>
-    <color name="fond">@color/black</color>
+    <color name="blue_background_light">#D6F0FF</color>
+    <color name="fond">#1E1B2E</color>
     <color name="shadow_end">#59000000</color>
+
+    <!-- LinkBridge Q-Cute Day Palette -->
+    <color name="lb_canvas">#FFF9EE</color>
+    <color name="lb_surface">#FFFFFF</color>
+    <color name="lb_surface_soft">#FFF2DC</color>
+    <color name="lb_border">#1E1B2E</color>
+    <color name="lb_ink_muted">#554F6E</color>
+    <color name="lb_pastel_ink">#1E1B2E</color>
+    <color name="lb_pastel_muted">#554F6E</color>
+    <color name="lb_input_bg">#FFFFFF</color>
+    <color name="lb_header_bar">#1E1B2E</color>
+
+    <color name="lb_sky_pastel">#D6F0FF</color>
+    <color name="lb_sky_strong">#38BDF8</color>
+    <color name="lb_mint_pastel">#DCFCE7</color>
+    <color name="lb_mint_strong">#22C55E</color>
+    <color name="lb_butter_pastel">#FEF3C7</color>
+    <color name="lb_berry_pastel">#FFE2EC</color>
+    <color name="lb_berry_strong">#FB7185</color>
+    <color name="lb_lavender_pastel">#EDE9FE</color>
 </resources>

@@ -15,6 +15,8 @@ import top.weixiansen574.hybridfilexfer.core.callback.ConnectServerCallback;
 import top.weixiansen574.hybridfilexfer.core.callback.TransferFileCallback;
 import top.weixiansen574.hybridfilexfer.jdkcore.JdkHFXClient;
 import top.weixiansen574.hybridfilexfer.net.LanDiscovery;
+import top.weixiansen574.hybridfilexfer.net.QrCodeGenerator;
+import top.weixiansen574.hybridfilexfer.net.WebPortalServer;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -110,6 +112,16 @@ public class MainFrame extends JFrame {
     private final JPanel lanDeviceListPanel = new JPanel();
     private JScrollPane lanDeviceScroll;
     private final List<LanDiscovery.DiscoveredServer> lanServers = new ArrayList<>();
+
+    // QR & Web Portal controls
+    private ToonCardPanel qrCard;
+    private final JLabel qrTitleLabel = new JLabel(Strings.get("gui_qr_title"));
+    private final JComboBox<WebPortalServer.LocalNic> pcIpCombo = new JComboBox<>();
+    private final ToonButton qrZoomBtn = new ToonButton(Strings.get("gui_qr_zoom"), ToonButton.Style.BUTTER, true, 0);
+    private final JLabel qrImageLabel = new JLabel("", SwingConstants.CENTER);
+    private final JLabel qrUrlLabel = new JLabel("", SwingConstants.CENTER);
+    private WebPortalServer webPortalServer;
+    private String currentQrUrl = "";
 
     // Connect / Disconnect buttons
     private final ToonButton connectBtn = new ToonButton(Strings.get("gui_connect"), ToonButton.Style.SKY, true, 2);
@@ -331,16 +343,16 @@ public class MainFrame extends JFrame {
     }
 
     private JPanel createLanPanel() {
-        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
         panel.setOpaque(false);
 
-        JPanel ipSection = new JPanel(new BorderLayout(0, 6));
+        JPanel ipSection = new JPanel(new BorderLayout(0, 5));
         ipSection.setOpaque(false);
         lanIpLabel.setFont(ThemePalette.uiFont(Font.BOLD, 12f));
         JPanel ipRow = new JPanel(new BorderLayout(6, 0));
         ipRow.setOpaque(false);
         ipRow.add(ipField, BorderLayout.CENTER);
-        scanLanBtn.setMargin(new Insets(6, 10, 8, 12));
+        scanLanBtn.setMargin(new Insets(5, 10, 7, 12));
         ipRow.add(scanLanBtn, BorderLayout.EAST);
         ipSection.add(lanIpLabel, BorderLayout.NORTH);
         ipSection.add(ipRow, BorderLayout.CENTER);
@@ -348,15 +360,46 @@ public class MainFrame extends JFrame {
         lanDeviceListPanel.setOpaque(false);
         lanDeviceListPanel.setLayout(new BoxLayout(lanDeviceListPanel, BoxLayout.Y_AXIS));
         lanDeviceScroll = new JScrollPane(lanDeviceListPanel);
+        lanDeviceScroll.setPreferredSize(new Dimension(280, 110));
 
-        JPanel listSection = new JPanel(new BorderLayout(0, 6));
+        JPanel listSection = new JPanel(new BorderLayout(0, 5));
         listSection.setOpaque(false);
         lanListHeader.setFont(ThemePalette.uiFont(Font.BOLD, 12f));
         listSection.add(lanListHeader, BorderLayout.NORTH);
         listSection.add(lanDeviceScroll, BorderLayout.CENTER);
 
+        // QR Code card (App + Browser dual compatible)
+        qrCard = new ToonCardPanel(new BorderLayout(8, 6), 12, 0);
+        qrCard.setBorder(new EmptyBorder(8, 10, 8, 10));
+
+        JPanel qrHead = new JPanel(new BorderLayout(6, 0));
+        qrHead.setOpaque(false);
+        qrTitleLabel.setFont(ThemePalette.uiFont(Font.BOLD, 12f));
+        qrZoomBtn.setFont(ThemePalette.uiFont(Font.BOLD, 11f));
+        qrZoomBtn.setMargin(new Insets(2, 8, 2, 8));
+        qrHead.add(qrTitleLabel, BorderLayout.WEST);
+        qrHead.add(qrZoomBtn, BorderLayout.EAST);
+
+        pcIpCombo.setFont(ThemePalette.monoFont(Font.PLAIN, 11f));
+        for (WebPortalServer.LocalNic nic : WebPortalServer.listLocalLanIps()) {
+            pcIpCombo.addItem(nic);
+        }
+
+        JPanel qrBody = new JPanel(new BorderLayout(8, 4));
+        qrBody.setOpaque(false);
+        qrImageLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        qrImageLabel.setToolTipText(Strings.get("gui_qr_hint"));
+        qrUrlLabel.setFont(ThemePalette.monoFont(Font.BOLD, 10.5f));
+        qrBody.add(pcIpCombo, BorderLayout.NORTH);
+        qrBody.add(qrImageLabel, BorderLayout.CENTER);
+        qrBody.add(qrUrlLabel, BorderLayout.SOUTH);
+
+        qrCard.add(qrHead, BorderLayout.NORTH);
+        qrCard.add(qrBody, BorderLayout.CENTER);
+
         panel.add(ipSection, BorderLayout.NORTH);
         panel.add(listSection, BorderLayout.CENTER);
+        panel.add(qrCard, BorderLayout.SOUTH);
         return panel;
     }
 
@@ -468,6 +511,13 @@ public class MainFrame extends JFrame {
         scanLanBtn.applyTheme(palette);
         lanListHeader.setForeground(palette.textMuted);
 
+        qrCard.applyTheme(palette);
+        qrCard.setCustomBackground(palette.cardSoft, false);
+        qrTitleLabel.setForeground(palette.textPrimary);
+        qrUrlLabel.setForeground(palette.textMuted);
+        qrZoomBtn.applyTheme(palette);
+        refreshQrImage();
+
         connectBtn.applyTheme(palette);
         disconnectBtn.applyTheme(palette);
 
@@ -502,7 +552,17 @@ public class MainFrame extends JFrame {
         modeTabs.setOnChange(idx -> {
             updateModeControls();
             if (idx == 1) {
+                ensureWebPortalStarted();
                 scanLanDevicesAsync();
+            }
+        });
+
+        pcIpCombo.addActionListener(e -> refreshQrImage());
+        qrZoomBtn.addActionListener(e -> showZoomedQrDialog());
+        qrImageLabel.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                showZoomedQrDialog();
             }
         });
 
@@ -553,6 +613,9 @@ public class MainFrame extends JFrame {
             @Override
             public void windowClosing(WindowEvent e) {
                 saveConfig();
+                if (webPortalServer != null) {
+                    webPortalServer.stop();
+                }
                 requestDisconnect();
             }
         });
@@ -575,6 +638,89 @@ public class MainFrame extends JFrame {
             }
         }
         updateModeControls();
+        if (!config.isAdbMode()) {
+            ensureWebPortalStarted();
+        }
+    }
+
+    private void ensureWebPortalStarted() {
+        if (webPortalServer == null) {
+            webPortalServer = new WebPortalServer(
+                    fileManagerPanel::getCurrentPcPath,
+                    new WebPortalServer.PortalListener() {
+                        @Override
+                        public void onAppReady(String phoneIp, int serverPort, String deviceName) {
+                            SwingUtilities.invokeLater(() -> {
+                                appendLog("QR", "adb", Strings.get("gui_qr_app_ready", deviceName, phoneIp));
+                                ipField.setText(phoneIp);
+                                if (!isRunning) {
+                                    modeTabs.setSelectedIndex(1, false);
+                                    updateModeControls();
+                                    startConnection();
+                                }
+                            });
+                        }
+
+                        @Override
+                        public void onBrowserTransfer(String message) {
+                            appendLog("WEB", "xfer", message);
+                            SwingUtilities.invokeLater(fileManagerPanel::refreshPcDirectory);
+                        }
+                    }
+            );
+        }
+        if (!webPortalServer.isRunning()) {
+            try {
+                int port = webPortalServer.start();
+                appendLog("QR", "adb", "Web Portal ready on port " + port);
+            } catch (Exception ex) {
+                appendLog("QR", "adb", "Web Portal start failed: " + ex.getMessage());
+            }
+        }
+        refreshQrImage();
+    }
+
+    private void refreshQrImage() {
+        if (webPortalServer == null || !webPortalServer.isRunning()) {
+            currentQrUrl = "";
+            qrImageLabel.setIcon(null);
+            qrUrlLabel.setText(Strings.get("gui_qr_hint"));
+            return;
+        }
+        Object sel = pcIpCombo.getSelectedItem();
+        String pcIp = (sel instanceof WebPortalServer.LocalNic)
+                ? ((WebPortalServer.LocalNic) sel).ip
+                : "127.0.0.1";
+        currentQrUrl = "http://" + pcIp + ":" + webPortalServer.getBoundPort() + "/";
+        qrUrlLabel.setText(currentQrUrl);
+        try {
+            qrImageLabel.setIcon(new ImageIcon(QrCodeGenerator.renderQrImage(
+                    currentQrUrl, 128, new Color(30, 27, 46), Color.WHITE)));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void showZoomedQrDialog() {
+        ensureWebPortalStarted();
+        if (currentQrUrl.isEmpty()) {
+            return;
+        }
+        JPanel content = new JPanel(new BorderLayout(0, 10));
+        content.setBorder(new EmptyBorder(16, 18, 16, 18));
+        content.setBackground(Color.WHITE);
+        JLabel qrBig = new JLabel(new ImageIcon(QrCodeGenerator.renderQrImage(
+                currentQrUrl, 280, new Color(30, 27, 46), Color.WHITE)));
+        JLabel urlLbl = new JLabel(currentQrUrl, SwingConstants.CENTER);
+        urlLbl.setFont(ThemePalette.monoFont(Font.BOLD, 13f));
+        JLabel hintLbl = new JLabel(Strings.get("gui_qr_hint"), SwingConstants.CENTER);
+        hintLbl.setFont(ThemePalette.uiFont(Font.PLAIN, 12f));
+        content.add(qrBig, BorderLayout.CENTER);
+        JPanel foot = new JPanel(new GridLayout(2, 1, 0, 4));
+        foot.setOpaque(false);
+        foot.add(urlLbl);
+        foot.add(hintLbl);
+        content.add(foot, BorderLayout.SOUTH);
+        JOptionPane.showMessageDialog(this, content, Strings.get("gui_qr_title"), JOptionPane.PLAIN_MESSAGE);
     }
 
     private void saveConfig() {

@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/lb_canvas"
     tools:context=".TransferActivity">
 
     <FrameLayout
@@ -18,7 +19,7 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/primary"
+            android:background="@color/lb_header_bar"
             android:theme="@style/ActionBar"
             app:popupTheme="@style/Theme.HybridFileXfer2" >
 
@@ -53,9 +54,10 @@
             <TextView
                 android:id="@+id/textView2"
                 android:layout_width="wrap_content"
+                android:minWidth="60dp"
                 android:layout_height="wrap_content"
                 android:text="@string/loading__"
-                android:textColor="@color/black"
+                android:textColor="@color/fond"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
@@ -138,7 +140,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/loading__"
-                android:textColor="@color/black"
+                android:textColor="@color/fond"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"

@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="fond">@color/white</color>
-    <color name="blue_background_dark">#8AB4F8</color>
-    <color name="blue_background_light">#394456</color>
+    <color name="fond">#FFF8EE</color>
+    <color name="blue_background_dark">#38BDF8</color>
+    <color name="blue_background_light">#36304F</color>
+
+    <!-- LinkBridge Q-Cute Night Palette -->
+    <color name="lb_canvas">#1F1B2E</color>
+    <color name="lb_surface">#2B2640</color>
+    <color name="lb_surface_soft">#36304F</color>
+    <color name="lb_border">#FFF8EE</color>
+    <color name="lb_ink_muted">#C7BFE0</color>
+    <color name="lb_input_bg">#1F1B2E</color>
+    <color name="lb_header_bar">#2B2640</color>
 </resources>

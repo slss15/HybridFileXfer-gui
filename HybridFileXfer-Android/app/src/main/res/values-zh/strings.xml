@@ -139,4 +139,11 @@
     <string name="controller_channel_ip">控制器通道IP</string>
     <string name="any_connectable_network_card_ip">任意可连接的网卡IP</string>
     <string name="home_dir">主目录</string>
+    <string name="lb_brand_title">多轨快传 · LinkBridge</string>
+    <string name="lb_brand_subtitle">USB_ADB + 多路 Wi-Fi 并发 · 5740 端口</string>
+    <string name="lb_version_badge">v3.1</string>
+    <string name="lb_status_idle">待命 · 点击下方按钮开启服务</string>
+    <string name="lb_status_waiting">等待电脑连接中（支持局域网自动发现）</string>
+    <string name="lb_status_connected">已连接电脑 · 随时高速互传</string>
+    <string name="lb_net_cards_title">可用传输通道</string>
 </resources>

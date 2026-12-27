@@ -114,6 +114,10 @@ public class DualPaneFileManagerPanel extends JPanel {
         return pcDir.path;
     }
 
+    public void refreshPcDirectory() {
+        loadPcDirectory(pcDir);
+    }
+
     public void setTransferCallback(TransferFileCallback transferCallback) {
         this.transferCallback = transferCallback;
     }
